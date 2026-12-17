@@ -834,19 +834,12 @@ const foeM = (() => {
         uniforms: U,
         side: T.DoubleSide,
         vertexShader:
-          'varying vec3 wp,lp;void main(){lp=position;vec4 w=modelMatrix*vec4(position,1.);wp=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;gl_Position.z=-gl_Position.w+.02*(gl_Position.z+gl_Position.w);}',
+          'varying vec3 wp,lp;void main(){lp=position;vec4 w=modelMatrix*vec4(position,1.);wp=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
         fragmentShader:
-          'uniform vec4 uNuke;uniform float uA,uS,uL;uniform vec3 uT,uD;varying vec3 wp,lp;void main(){if(uA<.99&&fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5)>uA)discard;vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cameraPosition-wp)<0.)n=-n;float panel=step(.06,fract(lp.x*.5))*step(.05,fract(atan(lp.z,lp.y)*1.2732)),tone=.82+.18*step(.5,fract(sin(dot(floor(vec2(lp.x*.5,atan(lp.z,lp.y)*1.2732)),vec2(41.,17.)))*97.));vec3 b=mix(vec3(.05,.045,.055),vec3(.36,.33,.36)*tone,panel);if(lp.x<-6.&&lp.x>-8.)b=mix(b,vec3(.5,.07,.05),.75);if(lp.x>8.)b=vec3(.42,.06,.04);float l=.3+.75*max(0.,dot(n,normalize(vec3(.35,.8,.45))))+.25*max(0.,dot(n,normalize(vec3(-.6,-.2,.5))));vec3 c=b*l*mix(1.5,2.,uL);if(uNuke.w>.004){vec3 q=uNuke.xyz-wp;float d=length(q);c+=vec3(1.,.96,.9)*uNuke.w*max(0.,dot(n,q/d))/(1.+d*d*2.2);}if(uS<6.){float x=dot(lp,uD)/12.*.5+.5,e=uS/.75-x*1.15,ln=fract(x*16.);float L=exp(-abs(e)*16.),tail=e>0.?exp(-uS*.55):0.;c=mix(c,c*.35,tail*.8);c+=mix(uT,vec3(1.),.55)*L*1.4+uT*tail*(.16+1.05*smoothstep(.5,.7,ln)*(1.-smoothstep(.85,1.,ln)));}gl_FragColor=vec4(c,1.);}',
+          'uniform vec4 uNuke;uniform float uA,uS,uL;uniform vec3 uT,uD;varying vec3 wp,lp;void main(){if(uA<.99&&fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5)>uA)discard;vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cameraPosition-wp)<0.)n=-n;float panel=step(.06,fract(lp.x*.5))*step(.05,fract(atan(lp.z,lp.y)*1.2732)),tone=.82+.18*step(.5,fract(sin(dot(floor(vec2(lp.x*.5,atan(lp.z,lp.y)*1.2732)),vec2(41.,17.)))*97.));vec3 b=mix(vec3(.05,.045,.055),vec3(.36,.33,.36)*tone,panel);if(lp.x<-6.&&lp.x>-8.)b=mix(b,vec3(.34,.09,.07),.6);if(lp.x>8.)b=vec3(.3,.1,.08);float l=.3+.75*max(0.,dot(n,normalize(vec3(.35,.8,.45))))+.25*max(0.,dot(n,normalize(vec3(-.6,-.2,.5))));vec3 c=b*l*(.4+.4*uL);if(uNuke.w>.004){vec3 q=uNuke.xyz-wp;float d=length(q);c+=vec3(1.,.96,.9)*uNuke.w*max(0.,dot(n,q/d))/(1.+d*d*2.2);}if(uS<6.){float x=dot(lp,uD)/12.*.5+.5,e=uS/.75-x*1.15,ln=fract(x*16.);float L=exp(-abs(e)*16.),tail=e>0.?exp(-uS*2.2):0.;c=mix(c,c*.35,tail*.8);c+=mix(uT,vec3(1.),.55)*L*1.4+uT*tail*(.16+1.05*smoothstep(.5,.7,ln)*(1.-smoothstep(.85,1.,ln)));}gl_FragColor=vec4(c,1.);}',
       }),
     );
   const l = new T.LineSegments(e, new T.LineBasicMaterial({ color: 0xff7fb4, transparent: true, depthWrite: false }));
-  // drawn in front of everything, so no rock ever hides it
-  l.material.onBeforeCompile = (q) => {
-    q.vertexShader = q.vertexShader.replace(
-      '#include <project_vertex>',
-      '#include <project_vertex>\ngl_Position.z=-gl_Position.w+.0199*(gl_Position.z+gl_Position.w);',
-    );
-  };
   m.add(l);
   m.matrixAutoUpdate = false;
   m.frustumCulled = l.frustumCulled = false;
@@ -857,7 +850,7 @@ const foeM = (() => {
 const FAR = 3,
   flare = new T.Sprite(heat.material.clone());
 flare.visible = false;
-flare.material.depthTest = false;
+flare.material.depthTest = true;
 pit.add(flare);
 // text
 const FONT = '"Share Tech Mono",ui-monospace,monospace',
@@ -1830,9 +1823,15 @@ function draw() {
   const sp = w.spot,
     awake = !(w.out > 0) && !w.over;
   foeM.m.visible = false;
-  foeLit = foeFix ? Math.min(1, Math.max(0, 1 - (clock - foeFix.at - 6) / 3)) : 0;
+  {
+    const D = w.foe ? w.foe.R : 0,
+      L = D < front ? RU.uLit.value : RU.uOld.value,
+      a = 0.24 - 0.07 * Math.min(1, Math.max(0, (D - 15) / 235));
+    foeLit = L > 0.03 ? L : 0;
+    foeM.U.uL.value = a + (1.5 - a) * L;
+  }
   if (lock && awake) {
-    const al = Math.max(foeLit, Math.min(1, Math.max(0, 1 - (clock - nearAt) / 1.5)));
+    const al = Math.min(1, Math.max(0, 1 - (clock - nearAt) / 1.5));
     if (al > 0) {
       const o = rel(lock.p),
         n = lock.n,
@@ -1862,7 +1861,6 @@ function draw() {
       );
       foeM.m.matrixWorldNeedsUpdate = true;
       foeM.U.uA.value = al * (1 - Math.min(1, Math.max(0, (L3(o) - 410) / 60)));
-      foeM.U.uL.value = foeLit;
       {
         const a = echo ? clock - echo.t : 9,
           h = Math.max(0, 1 - a / 4);
@@ -1873,15 +1871,14 @@ function draw() {
         foeM.U.uD.value.set(dot3(d, n), dot3(d, A), dot3(d, B));
         foeM.l.material.opacity = Math.min(1, 0.75 + h) * al * foeLit;
         foeM.l.visible = foeLit > 0;
-        if (echo?.mine) foeM.l.material.color.setRGB(1, 0.2 + 0.4 * h, 0.14 + 0.1 * h);
-        else foeM.l.material.color.setRGB(1, 0.2 + 0.3 * h, 0.14 + 0.3 * h);
+        foeM.l.material.color.setRGB(0.9, 0.8, 0.66);
       }
     }
   }
   // heat is seen as heat, whether or not you know how far off it is
   {
     const e = w.foe;
-    if (e && awake && e.R < seenFrom(e.sig)) {
+    if (e && awake && e.open && e.R < seenFrom(e.sig)) {
       const P = lock && clock - lock.at < 0.3 ? lock.p : e.p,
         o = rel(P),
         D = L3(o),
@@ -1895,7 +1892,7 @@ function draw() {
         .multiplyScalar(Math.min(dd, L3(back) * zoom))
         .applyQuaternion(tank.quaternion)
         .add(SHIP);
-      const f = (0.09 + 2.4 / (D * KM + 9)) * (0.35 + 1.5 * n) * (0.5 + dd * 0.75) * (0.95 + 0.1 * Math.random());
+      const f = (0.05 + 1.2 / (D * KM + 9)) * (0.35 + 1.5 * n) * (0.5 + dd * 0.75) * (0.95 + 0.1 * Math.random());
       flare.scale.set(f, f, 1);
       flare.material.opacity = Math.min(1, 0.3 + 0.8 * n);
     }

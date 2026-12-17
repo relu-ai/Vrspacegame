@@ -61,7 +61,7 @@ The hunter flies with the same helm code as you, and and has no more thrust than
 | 85% trigger | 51 km |
 | Full | 303 km |
 
-**Seeing in the dark.** Your cameras make out rocks and ships as dark shapes against a dark sky, as far as a scan reaches. The hunter shows through rocks, so if it is in range you see it. A pulse turns the lights on: everything it touches is lit for a few seconds, the hunter included. It also tells the hunter where you are.
+**Seeing in the dark.** Your cameras make out rocks and ships as dark shapes against a dark sky, as far as a scan reaches. The hunter is drawn like any other object: as dark as the rocks, and hidden when one is in front of it. A pulse turns the lights on: everything it touches is lit for a few seconds, the hunter included. It also tells the hunter where you are.
 
 **The hunter** does not hide. It has two moods:
 

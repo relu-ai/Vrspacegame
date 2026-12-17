@@ -26,7 +26,7 @@ def scan_is_one_pulse_with_a_cooldown(h):
 
 
 def scan_identifies_the_hunter_then_times_out(h):
-    h.wait(4000)
+    h.until('G_.dim<.02', 200)
     h.place_hunter(100, yaw=-0.1)
     h.wait(1500)
     h.shot('hunter-dark')
@@ -34,7 +34,7 @@ def scan_identifies_the_hunter_then_times_out(h):
     h.scan()
     h.until('G_.foeLit>.5', 20)
     h.shot('hunter-scanned')
-    h.until('!G_.foeLit', 90)
+    h.until('!G_.foeLit', 200)
 
 
 def hunter_pulse_is_heard(h):
