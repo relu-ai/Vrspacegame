@@ -67,6 +67,7 @@ scene.add(pit);
 pit.add(tank);
 tank.position.copy(SHIP);
 let zoom = 0.0155;
+const FOESIZE = 0.6; // the hunter's one true size, about 13 units long: a fair-sized rock
 tank.scale.setScalar(zoom); // metres per km
 const centre = new T.Vector3();
 // ---------- shaders
@@ -1818,7 +1819,7 @@ function draw() {
     }
   });
   lamp.draw(w.foe, 1 / 72);
-  // the other ship, drawn where it really is, never smaller than you can make out
+  // the other ship, drawn where it really is, at its real size
   flare.visible = false;
   const sp = w.spot,
     awake = !(w.out > 0) && !w.over;
@@ -1837,8 +1838,7 @@ function draw() {
         n = lock.n,
         A = unit3(cross3(n, Math.abs(n[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0])),
         B = cross3(n, A),
-        far = L3(sub(o, [vt.x, vt.y, vt.z])) * zoom,
-        z = Math.max(Math.max(0.0046, far * 0.0044) * k, 0.22),
+        z = FOESIZE,
         gone = front - L3(o);
       foeM.m.visible = true;
       foeM.m.matrix.set(
@@ -1885,7 +1885,7 @@ function draw() {
         n = Math.min(1, e.sig * 1.5),
         dd = Math.min(RAD * 0.9, D * zoom),
         nn = lock && clock - lock.at < 0.3 ? lock.n : e.nose,
-        back = mad(o, nn, -9 * Math.max(Math.max(0.0046, dd * 0.0044) * k, 0.22));
+        back = mad(o, nn, -9 * FOESIZE);
       flare.visible = true;
       flare.position
         .copy(V(unit3(back)))
