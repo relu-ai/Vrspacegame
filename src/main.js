@@ -29,6 +29,7 @@ import {
   burst,
   fill,
   HULLS,
+  aspect,
 } from './sim.js';
 import { arrive, hunt, FOE } from './enemy.js';
 const TAU = Math.PI * 2,
@@ -1837,8 +1838,9 @@ function draw() {
       hull.l.material.color.setRGB(0.9, 0.8, 0.66);
     }
     // its engine is seen as heat
-    if (e.open && e.R < seenFrom(e.sig)) {
-      const heat = Math.min(1, e.sig * 1.5),
+    const facing = aspect(e, mul(o, -1 / (D || 1)));
+    if (e.open && e.R < seenFrom(e.sig) * facing) {
+      const heat = Math.min(1, e.sig * 1.5) * Math.min(1.3, facing),
         dd = Math.min(RAD * 0.9, D * zoom),
         back = mad(o, n, -0.5 * FOESIZE[0]),
         f = (0.05 + 1.2 / (D * KM + 9)) * (0.35 + 1.5 * heat) * (0.5 + dd * 0.75) * (0.95 + 0.1 * Math.random());

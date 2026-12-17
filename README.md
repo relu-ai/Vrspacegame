@@ -51,7 +51,7 @@ The hunter is a much bigger and heavier ship than yours, with weaker engines for
 
 **Being seen**
 
-- *Your engine* makes noise. The harder you burn, the further it carries, and the hunter listens all the time. A rock in the way cuts that range by 40%. Drifting and braking are silent.
+- *Your engine* gives you away by how hard you burn and which way. A quarter trigger carries about 14 km, half about 40, full about 350. Multiply by 1.7 if your exhaust points straight at the hunter, 0.7 if you are side on, and 0.3 if you are flying at it, because your hull hides the flame. Its pulse picks out a lit engine from twice as far. A rock in the way cuts the range by 40%. Drifting and braking are silent. The same rule decides how easily you see the hunter's engine.
 - *Active scanning.* A pulse maps the rocks out to about 117 km and can be heard for a long way, even round rocks. It gives the hunter a good idea of where you are.
 - *Passive listening* is always on. When a pulse from the hunter reaches you, you hear it, quieter the further away it is, and a mark on your sphere shows where it came from.
 - *Cold and quiet*, you are a small ship among thousands of rocks.

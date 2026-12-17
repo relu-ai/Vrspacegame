@@ -118,7 +118,7 @@ def while_hunting_it_hears_thrust_without_pulses_then_pulses_again(h):
     h.wait(2000)
     h.place_hunter(150)
     h.js("Object.assign(G_.w.foe,{state:'seek',light:true,fix:.3,pinged:0,heardAt:G_.w.time,est:{p:[9e3,0,0],v:[0,0,0]}})")
-    h.button('right', 'trigger', 0.5)
+    h.button('right', 'trigger', 0.95)
     h.until('G_.w.foe.fix>.45||G_.w.foe.lock', 60)
     assert h.js("G_.w.foe.state=='seek'&&G_.w.foe.pinged<1"), 'it should not pulse while hunting'
     h.button('right', 'trigger', 0)
@@ -152,8 +152,21 @@ def patrol_hears_a_loud_engine_at_any_time(h):
     h.place_hunter(150)
     h.wait(1000)
     assert h.js('G_.w.foe.state') == 'patrol'
-    h.button('right', 'trigger', 0.7)
+    h.js('window.I=setInterval(()=>{const w=G_.w,e=w.foe;if(e&&w.s.nose)e.p=w.s.p.map((v,i)=>v-w.s.nose[i]*150)},8)')  # behind you
+    h.button('right', 'trigger', 0.9)
     h.until("G_.w.foe.state==='seek'", 40)
+
+
+def slow_burn_goes_unheard(h):
+    h.wait(2000)
+    h.place_hunter(110)
+    h.js('G_.w.foe.look=[0,1,0]')
+    h.button('right', 'trigger', 0.3)
+    h.wait(4000)
+    h.js('G_.w.foe.pinged=G_.w.time-100')
+    h.wait(6000)
+    assert h.js('Math.hypot(...G_.w.s.v)') > 0.5, 'it should be moving'
+    assert h.js('G_.w.foe.state') == 'patrol', h.js('[G_.w.foe.fix,G_.w.s.sig]')
 
 
 def several_hunters_work_at_once(h):
@@ -178,7 +191,7 @@ def several_hunters_work_at_once(h):
 def hunter_kills_a_noisy_ship_then_you_fly_again(h):
     h.wait(2000)
     h.place_hunter(130, quiet=False)
-    h.button('right', 'trigger', 0.25)
+    h.button('right', 'trigger', 0.9)
     h.until("G_.w.ts&&G_.w.ts.length>0", 180)
     h.until('(G_.au.counts||0)>0', 90)  # it commits, and you hear the countdown
     h.until("G_.w.over==='hit'", 120)
@@ -198,6 +211,7 @@ TESTS = [
     while_hunting_it_hears_thrust_without_pulses_then_pulses_again,
     torpedo_goes_to_your_last_position_when_the_lock_breaks,
     patrol_hears_a_loud_engine_at_any_time,
+    slow_burn_goes_unheard,
     several_hunters_work_at_once,
     hunter_kills_a_noisy_ship_then_you_fly_again,
 ]

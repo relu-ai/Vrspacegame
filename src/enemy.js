@@ -15,6 +15,7 @@ import {
   helm,
   bounce,
   HULLS,
+  aspect,
   spin,
   collide,
   fireFrom,
@@ -40,7 +41,9 @@ const FOE = {
   beat: 21, // sim seconds between its pulses on patrol, give or take a fifth
   wave: 64, // how fast a pulse travels
   window: 1.4, // sim seconds you have to hold still as it passes
-  heat: 1.5, // how much better than yours its hearing is for engines while it hunts
+  noise: 1400, // how far a full burn carries. A gentle one carries far less: a quarter trigger about 4% of this
+  echo: 2, // its own pulse picks a lit engine out of the rocks this many times further than it can hear it
+  alarm: 0.35, // how good its idea of where you are must be before it starts a hunt
   muffle: 0.6, // how much of that range is left when a rock is in the way
   start: 340, // arrives about this far away
   far: 1100, // gives up beyond this once the trail is cold
@@ -127,7 +130,7 @@ function hear(w, e, fix) {
   e.q = Math.max(e.q, 0.35);
 }
 // how far an engine carries to it while it hunts
-const carries = (sig) => 300 * Math.sqrt(sig) + seenFrom(sig) * FOE.heat;
+const carries = (sig) => FOE.noise * Math.pow(sig, 1.5);
 function listen(w, e) {
   const q = e.wave;
   if (!q) return;
@@ -138,8 +141,9 @@ function listen(w, e) {
   if (!FOE.footsteps) {
     // its pulse only finds you if your engine is burning as it passes. A drifting ship is one more rock
     e.wave = null;
-    if (w.over || e.lock || loud <= 0.03 || D > FOE.scan) return;
-    hear(w, e, Math.max(e.fix, 0.6));
+    const far = Math.min(FOE.scan, FOE.echo * carries(loud) * aspect(w.s, mul(sub(e.p, w.s.p), 1 / (e.R || 1))));
+    if (w.over || e.lock || D > far) return;
+    hear(w, e, Math.max(e.fix, 0.2 + 0.5 * (1 - D / far)));
     return;
   }
   if (D > FOE.scan || w.over || past > FOE.window) e.wave = null;
@@ -162,12 +166,14 @@ function track(w, e, dt) {
   e.open = open;
   e.R = R;
   // sound
-  const reach = carries(s.sig || 0) * (open ? 1 : FOE.muffle);
+  const reach = carries(s.sig || 0) * (open ? 1 : FOE.muffle) * aspect(s, mul(u, -1));
   e.hears =
     (!FOE.footsteps || e.state === 'seek') && !w.over && !e.lock && (s.sig || 0) > 0.05 && R < reach && !dazzled(w, e.p, s.p);
   if (e.hears) {
-    const best = open ? 1 : 0.85;
-    hear(w, e, Math.max(e.fix, Math.min(best, e.fix + (best - e.fix) * dt * (0.04 + 0.13 * (1 - R / reach)) + dt * 0.012)));
+    // a faint noise only ever gives it a vague idea. The louder it is for the distance, the surer it gets, and the sooner
+    const loud = 1 - R / reach,
+      best = (open ? 1 : 0.85) * Math.min(1, 0.2 + 1.3 * loud);
+    if (best > e.fix) hear(w, e, Math.min(best, e.fix + dt * (0.012 + 0.13 * loud)));
   } else e.fix = Math.max(0, e.fix - dt / 30);
   listen(w, e);
   // light
@@ -364,7 +370,7 @@ function prowl(w, e, dt, u, R) {
   if (e.state !== 'patrol' && e.state !== 'seek') go(w, e, 'patrol', 1e9);
   if (e.state === 'patrol') {
     e.light = false;
-    if (e.lock || (fresh < 1 && e.fix > 0.2)) {
+    if (e.lock || (fresh < 1 && e.fix > FOE.alarm)) {
       go(w, e, 'seek', 1e9);
       e.goal = e.home = null;
       e.light = true;
@@ -688,7 +694,12 @@ function hunter(w, e, dt) {
   // what you get of it, by the same rules
   const c = (e.sign ??= { q: 0, seen: -1e9, heat: 0 });
   c.paint = w.time - (e.beam ?? -9) < 0.3 ? Math.max(0.1, e.paint) : 0;
-  c.see = e.open && !w.out && (e.R < seenFrom(e.sig) || (w.time - e.pinged < 4 && e.R < K.heard) || e.R < K.eye);
+  c.see =
+    e.open &&
+    !w.out &&
+    (e.R < seenFrom(e.sig) * aspect(e, mul(sub(w.s.p, e.p), 1 / (e.R || 1))) ||
+      (w.time - e.pinged < 4 && e.R < K.heard) ||
+      e.R < K.eye);
   c.q = c.see ? Math.min(1, c.q + dt / 30) : Math.max(0, c.q - dt / 60);
   if (c.see) {
     const u = mul(sub(e.p, w.s.p), 1 / e.R);

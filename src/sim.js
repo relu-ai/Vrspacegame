@@ -205,6 +205,12 @@ const glow = (o, jet, dt) => {
     o.sig = Math.max(l, o.glow * 0.25);
   },
   seenFrom = (sig) => K.eye + (1150 * (Math.exp(3 * Math.min(1, sig)) - 1)) / 19.09;
+// How an engine looks from direction u (from the ship to whoever is looking), as a multiple of its range.
+// Staring into the exhaust is worst. Side on it is fainter. From ahead the hull hides it
+const aspect = (o, u) => {
+  const c = -dot3(o.nose, u);
+  return c > 0 ? 0.7 + 1.0 * c * c : 0.7 - 0.4 * -c;
+};
 // ---------- hulls. Each ship is a solid box with mass, and everything below follows from these numbers.
 // size: length, width, height. main, side, back: acceleration along the nose, sideways and in reverse.
 // turn: angular acceleration from its thrusters. spin: fastest it will let itself rotate. (units and sim seconds)
@@ -955,6 +961,7 @@ function fly(v, nose, thr, m, dt) {
 }
 
 export {
+  aspect,
   HULLS,
   spin,
   collide,
