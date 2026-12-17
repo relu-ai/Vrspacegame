@@ -30,6 +30,8 @@ const unit = (a) => {
     return unit(v);
   };
 const FOE = {
+  footsteps: false, // true: on patrol it only hears your engine as one of its pulses passes you, so you can move between them
+  echo: 75, // with footsteps off, its pulse picks up a cold, silent ship this close
   bold: true, // never hides or goes dark. Set false for the stealthy hunter
   salvo: 2, // torpedoes allowed in the air at once
   beat: 21, // sim seconds between its pulses on patrol, give or take a fifth
@@ -102,7 +104,7 @@ function arrive(w, D = FOE.start + (w.rnd() - 0.5) * 70) {
     heardAt: w.time - 20,
   });
 }
-// ---------- hearing: your pulses, and your engine if it is burning as one of its own pulses washes over you. On patrol it is deaf between pulses. Once it hunts it listens all the time. It gets a rough place, and how rough decides how widely it searches
+// ---------- hearing: your pulses, and your engine if it is burning as one of its own pulses washes over you. How far your engine carries depends on how hard it burns. It gets a rough place, and how rough decides how widely it searches
 // `fix` runs from 0, no idea, to 1, knows exactly. Its mistake is one steady offset that shrinks, so the light closes in
 function hear(w, e, fix) {
   const d = sub(w.s.p, e.p),
@@ -127,6 +129,13 @@ function listen(w, e) {
     past = w.time - q.t - D / FOE.wave;
   if (past < 0) return;
   const loud = Math.min(1, L3(w.s.a) / K.sa);
+  if (!FOE.footsteps) {
+    // the echo off your hull: clear with the engine lit, faint and only close by without
+    e.wave = null;
+    if (w.over || e.lock || D > (loud > 0.03 ? FOE.scan : FOE.echo)) return;
+    hear(w, e, loud > 0.03 ? Math.max(e.fix, 0.6) : Math.max(e.fix, 0.25));
+    return;
+  }
   if (D > FOE.scan || w.over || past > FOE.window) e.wave = null;
   else if (loud > 0.03) {
     e.wave = null;
@@ -148,7 +157,8 @@ function track(w, e, dt) {
   e.R = R;
   // sound
   const reach = carries(s.sig || 0) * (open ? 1 : FOE.muffle);
-  e.hears = e.state === 'seek' && !w.over && !e.lock && (s.sig || 0) > 0.05 && R < reach && !dazzled(w, e.p, s.p);
+  e.hears =
+    (!FOE.footsteps || e.state === 'seek') && !w.over && !e.lock && (s.sig || 0) > 0.05 && R < reach && !dazzled(w, e.p, s.p);
   if (e.hears) {
     const best = open ? 1 : 0.85;
     hear(w, e, Math.max(e.fix, Math.min(best, e.fix + (best - e.fix) * dt * (0.04 + 0.13 * (1 - R / reach)) + dt * 0.012)));
@@ -330,7 +340,8 @@ function shoot(w, e, u, R, q, min, hold = 5.5) {
           a = dot3(c, d2) / L2;
         if (a > 0 && a < 1 && L3(mad(c, d2, -a)) < k.r + 1.5 && (!hid || a > hid.a)) hid = { k, a };
       }
-      fireFrom(w, e, e.est, w.rnd() < 0.65 ? hid?.k : null);
+      if (!hid) return; // no laser on you and no rock to aim at: nothing to guide by
+      fireFrom(w, e, e.est, hid.k);
       e.paint = 0;
       e.cool = w.time + 18 + w.rnd() * 14;
       e.log.flush = (e.log.flush || 0) + 1;

@@ -834,12 +834,19 @@ const foeM = (() => {
         uniforms: U,
         side: T.DoubleSide,
         vertexShader:
-          'varying vec3 wp,lp;void main(){lp=position;vec4 w=modelMatrix*vec4(position,1.);wp=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
+          'varying vec3 wp,lp;void main(){lp=position;vec4 w=modelMatrix*vec4(position,1.);wp=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;gl_Position.z=-gl_Position.w+.02*(gl_Position.z+gl_Position.w);}',
         fragmentShader:
-          'uniform vec4 uNuke;uniform float uA,uS,uL;uniform vec3 uT,uD;varying vec3 wp,lp;void main(){if(uA<.99&&fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5)>uA)discard;vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cameraPosition-wp)<0.)n=-n;float panel=step(.06,fract(lp.x*.5))*step(.05,fract(atan(lp.z,lp.y)*1.2732)),tone=.82+.18*step(.5,fract(sin(dot(floor(vec2(lp.x*.5,atan(lp.z,lp.y)*1.2732)),vec2(41.,17.)))*97.));vec3 b=mix(vec3(.05,.045,.055),vec3(.36,.33,.36)*tone,panel);if(lp.x<-6.&&lp.x>-8.)b=mix(b,vec3(.5,.07,.05),.75);if(lp.x>8.)b=vec3(.42,.06,.04);float l=.3+.75*max(0.,dot(n,normalize(vec3(.35,.8,.45))))+.25*max(0.,dot(n,normalize(vec3(-.6,-.2,.5))));vec3 c=b*l*mix(.17,1.,uL);if(uNuke.w>.004){vec3 q=uNuke.xyz-wp;float d=length(q);c+=vec3(1.,.96,.9)*uNuke.w*max(0.,dot(n,q/d))/(1.+d*d*2.2);}if(uS<6.){float x=dot(lp,uD)/12.*.5+.5,e=uS/.75-x*1.15,ln=fract(x*16.);float L=exp(-abs(e)*16.),tail=e>0.?exp(-uS*.55):0.;c=mix(c,c*.35,tail*.8);c+=mix(uT,vec3(1.),.55)*L*1.4+uT*tail*(.16+1.05*smoothstep(.5,.7,ln)*(1.-smoothstep(.85,1.,ln)));}gl_FragColor=vec4(c,1.);}',
+          'uniform vec4 uNuke;uniform float uA,uS,uL;uniform vec3 uT,uD;varying vec3 wp,lp;void main(){if(uA<.99&&fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5)>uA)discard;vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cameraPosition-wp)<0.)n=-n;float panel=step(.06,fract(lp.x*.5))*step(.05,fract(atan(lp.z,lp.y)*1.2732)),tone=.82+.18*step(.5,fract(sin(dot(floor(vec2(lp.x*.5,atan(lp.z,lp.y)*1.2732)),vec2(41.,17.)))*97.));vec3 b=mix(vec3(.05,.045,.055),vec3(.36,.33,.36)*tone,panel);if(lp.x<-6.&&lp.x>-8.)b=mix(b,vec3(.5,.07,.05),.75);if(lp.x>8.)b=vec3(.42,.06,.04);float l=.3+.75*max(0.,dot(n,normalize(vec3(.35,.8,.45))))+.25*max(0.,dot(n,normalize(vec3(-.6,-.2,.5))));vec3 c=b*l*mix(1.5,2.,uL);if(uNuke.w>.004){vec3 q=uNuke.xyz-wp;float d=length(q);c+=vec3(1.,.96,.9)*uNuke.w*max(0.,dot(n,q/d))/(1.+d*d*2.2);}if(uS<6.){float x=dot(lp,uD)/12.*.5+.5,e=uS/.75-x*1.15,ln=fract(x*16.);float L=exp(-abs(e)*16.),tail=e>0.?exp(-uS*.55):0.;c=mix(c,c*.35,tail*.8);c+=mix(uT,vec3(1.),.55)*L*1.4+uT*tail*(.16+1.05*smoothstep(.5,.7,ln)*(1.-smoothstep(.85,1.,ln)));}gl_FragColor=vec4(c,1.);}',
       }),
     );
   const l = new T.LineSegments(e, new T.LineBasicMaterial({ color: 0xff7fb4, transparent: true, depthWrite: false }));
+  // drawn in front of everything, so no rock ever hides it
+  l.material.onBeforeCompile = (q) => {
+    q.vertexShader = q.vertexShader.replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\ngl_Position.z=-gl_Position.w+.0199*(gl_Position.z+gl_Position.w);',
+    );
+  };
   m.add(l);
   m.matrixAutoUpdate = false;
   m.frustumCulled = l.frustumCulled = false;
@@ -850,7 +857,7 @@ const foeM = (() => {
 const FAR = 3,
   flare = new T.Sprite(heat.material.clone());
 flare.visible = false;
-flare.material.depthTest = true;
+flare.material.depthTest = false;
 pit.add(flare);
 // text
 const FONT = '"Share Tech Mono",ui-monospace,monospace',
@@ -1170,7 +1177,7 @@ let fire = true,
   lock = null;
 function follow2(e) {
   const age = foeFix ? w.time - foeFix.t : 1e9,
-    held = e.open && !(w.out > 0) && (age < 33 || clock - nearAt < 0.3),
+    held = !(w.out > 0) && (age < 33 || clock - nearAt < 0.3),
     h = lock ? w.time - lock.t : 0;
   if (lock) {
     push(lock.p, lock.v, h);
@@ -1251,7 +1258,7 @@ function theirs() {
   const q = sub(f.p, w.s.p),
     D = L3(q),
     rad = (clock - f.t) * FAST;
-  U.set(q[0], q[1], q[2], rad);
+  U.w = -1; // set to (q, rad) to draw its wave on the rocks
   if (!f.done && rad >= D) {
     f.done = true;
     if (!w.over) {
@@ -1298,7 +1305,7 @@ function scan(dt) {
         }
       }
     }
-    if (D < RANGE && e.open) nearAt = clock;
+    if (D < RANGE) nearAt = clock;
     follow2(e);
   } else {
     foeFix = null;
@@ -1874,7 +1881,7 @@ function draw() {
   // heat is seen as heat, whether or not you know how far off it is
   {
     const e = w.foe;
-    if (e && awake && e.open && e.R < seenFrom(e.sig)) {
+    if (e && awake && e.R < seenFrom(e.sig)) {
       const P = lock && clock - lock.at < 0.3 ? lock.p : e.p,
         o = rel(P),
         D = L3(o),
@@ -1895,6 +1902,21 @@ function draw() {
   }
   // proximity sphere
   if (awake) {
+    // where its pulse came from: arcs spreading from that spot on the sphere as it hits you
+    const pa = (clock - pulseAt) / 1.8;
+    if (pa >= 0 && pa < 1 && sp?.u) {
+      const u = sp.u,
+        a = unit3(cross3(u, Math.abs(u[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0])),
+        b = cross3(a, u);
+      for (let i = 0; i < 4; i++) {
+        const th = 0.05 + 0.5 * (1 - (1 - pa) ** 2) - i * 0.11;
+        if (th < 0.04) continue;
+        const f = (1 - pa) * (1 - i * 0.2),
+          P = (g) => mul(mad(mad(mul(u, Math.cos(th)), a, Math.cos(g) * Math.sin(th)), b, Math.sin(g) * Math.sin(th)), R);
+        for (let j = 0; j < 40; j++) ink.add(P((j / 40) * TAU), P(((j + 1) / 40) * TAU), INK, f, i ? 1.2 : 2);
+      }
+      ink.add(mul(u, R * 0.82), mul(u, R * 1.08), WARN, 1 - pa, 2);
+    }
     const face = (u) => {
       let a = cross3(u, eye);
       const l = L3(a);
@@ -1911,6 +1933,11 @@ function draw() {
         z = ar ? 0.14 + 0.16 * (q.armed / 3.6) : 0.14,
         on = (x, y) => mul(unit3(mad(mad(u, a, x), b, y)), R),
         c = [on(z, 0), on(0, z), on(-z, 0), on(0, -z)];
+      // no laser on you, no guidance: it drops from a red alert to a faint mark
+      if (q.dumb && !ar) {
+        for (let i = 0; i < 4; i++) ink.add(c[i], c[(i + 1) % 4], DIM, 0.45 * d, 1.4);
+        continue;
+      }
       ink.add(mul(u, R * 0.8), mul(u, R), RED, al, old ? 1.6 : 2.6);
       for (let i = 0; i < 4; i++) ink.add(c[i], c[(i + 1) % 4], RED, al, 4);
       if (!old) dust.add(mul(u, R), RED, al, 6);
@@ -2090,56 +2117,6 @@ function draw() {
   shards.end();
   for (; used < pool.length; used++) pool[used].visible = false;
   // hands
-  const W3 = (p) => pit.localToWorld(vt.copy(p)).toArray();
-  for (const o of hands) {
-    if (!o.live) continue;
-    const on = o.mode ? 1 : 0.6,
-      c = o.mode === 'view' ? PALE : INK;
-    if (o.src.hand) {
-      const j = o.h.joints;
-      for (const f of ['thumb', 'index-finger', 'middle-finger', 'ring-finger', 'pinky-finger']) {
-        const J = [
-          'wrist',
-          ...(f === 'thumb'
-            ? ['metacarpal', 'phalanx-proximal', 'phalanx-distal', 'tip']
-            : ['metacarpal', 'phalanx-proximal', 'phalanx-intermediate', 'phalanx-distal', 'tip']
-          ).map((n) => f + '-' + n),
-        ]
-          .map((n) => j[n])
-          .filter((x) => x?.visible);
-        for (let i = 1; i < J.length; i++) hud.add(J[i - 1].position.toArray(), J[i].position.toArray(), PALE, on * 0.8, 4);
-      }
-    } else {
-      const r = (x, y, q) => W3(new T.Vector3(x, y, q).applyQuaternion(o.q).add(o.p)),
-        P = [
-          [-0.018, -0.02, 0.04],
-          [0.018, -0.02, 0.04],
-          [0.018, 0.02, 0.04],
-          [-0.018, 0.02, 0.04],
-        ],
-        a = P.map((p) => r(...p)),
-        b = P.map(([x, y]) => r(x * 0.7, y * 0.7, -0.06));
-      for (let i = 0; i < 4; i++) {
-        hud.add(a[i], a[(i + 1) % 4], c, on, 1.5);
-        hud.add(b[i], b[(i + 1) % 4], c, on, 1.5);
-        hud.add(a[i], b[i], c, on, 1.5);
-      }
-      if (!o.mode) {
-        const d = o.right && neutral ? handDir : o.dir;
-        for (let i = 0; i < (o.right ? 10 : 1); i++)
-          hud.add(
-            W3(o.from.clone().addScaledVector(d, o.right ? i * 0.06 : 0)),
-            W3(o.from.clone().addScaledVector(d, o.right ? i * 0.06 + 0.045 : 0.2)),
-            o.right ? INK : DIM,
-            o.right ? 0.85 * (1 - i / 11) : 0.25,
-            o.right ? 1.8 : 1,
-          );
-      }
-    }
-  }
-  if (viewing()) {
-    hud.add(W3(hands[0].p), W3(hands[1].p), PALE, 0.5, 1.2);
-  }
   ink.end();
   streak.end();
   hud.end();
@@ -2496,9 +2473,10 @@ function pulse(e) {
   const c = au.c,
     t = c.currentTime,
     hit = e.R < 165,
+    vol = Math.max(0.03, 0.75 / (1 + (e.R / 110) ** 2)),
     p = c.createPanner();
   p.panningModel = 'HRTF';
-  p.refDistance = 9;
+  p.refDistance = 9; // always placed at arm's length; `vol` does the distance
   p.connect(au.vol);
   vt.fromArray(unit3(sub(e.p, w.s.p)))
     .multiplyScalar(FAR)
@@ -2525,7 +2503,7 @@ function pulse(e) {
       o.frequency.setValueAtTime(f, t + d);
       o.frequency.exponentialRampToValueAtTime(f * 0.965, t + d + L);
       g.gain.setValueAtTime(0, t + d);
-      g.gain.linearRampToValueAtTime((hit ? 0.6 : 0.2 + 0.25 * Math.max(0, 1 - e.R / 760)) * v * a, t + d + 0.01);
+      g.gain.linearRampToValueAtTime(vol * v * a, t + d + 0.01);
       g.gain.exponentialRampToValueAtTime(0.0005, t + d + L);
       o.connect(g).connect(p);
       o.start(t + d);
@@ -2589,7 +2567,7 @@ function hear() {
   }
   // the torpedo's drive: a howl you hear coming, rising as it closes
   {
-    const on = w.t.state === 'live' && !w.over && !w.blind && w.t.dv > 0,
+    const on = w.t.state === 'live' && !w.over && !w.blind && !w.t.dumb && w.t.dv > 0,
       e = on ? Math.min(12, tgo(w) / 3.6) : 12,
       n = on ? 1 - Math.min(1, e / 6) : 0;
     set(au.howl.gain, on ? 0.05 + 0.75 * n * n : 0, on ? 0.12 : 0.25);
@@ -2602,11 +2580,11 @@ function hear() {
     knockAt = clock + Math.max(0.2, Math.min(0.75, e * 0.28));
     knock(n);
   }
-  if (w.t.state === 'live' && !w.over && !w.blind && !(w.out > 0) && !w.t.warned) {
+  if (w.t.state === 'live' && !w.over && !w.blind && !w.t.dumb && !(w.out > 0) && !w.t.warned) {
     w.t.warned = true;
     whoop();
   }
-  if (w.t.state === 'live' && !w.over && !w.blind) {
+  if (w.t.state === 'live' && !w.over && !w.blind && !w.t.dumb) {
     const h = pit.localToWorld(heat.position.clone());
     if (au.pan.positionX) {
       au.pan.positionX.value = h.x;
@@ -2960,4 +2938,5 @@ if (location.hash === '#test')
     },
     arrive,
     clear,
+    FOE,
   };

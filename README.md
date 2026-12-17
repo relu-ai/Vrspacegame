@@ -49,9 +49,9 @@ The hunter flies with the same helm code as you, and and has no more thrust than
 
 **Being seen**
 
-- *Thrust* gives you away only while one of the hunter's pulses is passing over you. Let go of the trigger and drift as it arrives. Move once it is past. This only works while the hunter is on patrol.
+- *Your engine* makes noise. The harder you burn, the further it carries, and the hunter listens all the time. A rock in the way cuts that range by 40%. Drifting and braking are silent.
 - *Active scanning.* A pulse maps the rocks out to about 117 km and can be heard for a long way, even round rocks. It gives the hunter a good idea of where you are.
-- *Passive listening* is always on. A pulse from the hunter rolls over the rocks in orange, and you hear it as it passes.
+- *Passive listening* is always on. When a pulse from the hunter reaches you, you hear it, quieter the further away it is, and a mark on your sphere shows where it came from.
 - *Cold and quiet*, you are a small ship among thousands of rocks.
 
 | Engine | Its glow can be seen from |
@@ -61,21 +61,21 @@ The hunter flies with the same helm code as you, and and has no more thrust than
 | 85% trigger | 51 km |
 | Full | 303 km |
 
-**Seeing in the dark.** Your cameras make out rocks and ships as dark shapes against a dark sky, as far as a scan reaches. A pulse turns the lights on: everything it touches is lit for a few seconds, the hunter included. It also tells the hunter where you are.
+**Seeing in the dark.** Your cameras make out rocks and ships as dark shapes against a dark sky, as far as a scan reaches. The hunter shows through rocks, so if it is in range you see it. A pulse turns the lights on: everything it touches is lit for a few seconds, the hunter included. It also tells the hunter where you are.
 
 **The hunter** does not hide. It has two moods:
 
-- *Patrol.* Its light is off. It wanders between the rocks in your part of the field, sending a pulse every 5 to 7 seconds. Between pulses it is deaf.
-- *Seek.* It has heard something, so the pulses stop, its searchlight comes on, and it listens to your engine all the time. If rock blocks its view or it finds nothing, it swings round the flank for another angle. After about 17 seconds without a sound or a glimpse it goes back to patrol and pulses at once.
+- *Patrol.* Its light is off. It wanders between the rocks in your part of the field, sending a pulse every 5 to 7 seconds. The echo finds you if your engine is lit, or if you are within about 19 km.
+- *Seek.* It has heard something, so the pulses stop, its searchlight comes on, and it works out where you are from the sound of your engine. If rock blocks its view or it finds nothing, it swings round the flank for another angle. After about 17 seconds without a sound or a glimpse it goes back to patrol and pulses at once.
 
 And two senses:
 
-- *Hearing.* Your own pulse always gives you away. One of its pulses catches you if your engine is burning as it passes, through rock too. During a hunt it hears your engine all the time, and the longer and harder you burn, the tighter it searches. A rock in the way cuts that range by 40%. Go quiet and its idea of where you are falls apart again.
+- *Hearing.* Your pulse always gives you away. Your engine does too if it is loud enough for the distance, and the longer and harder you burn, the tighter it searches. Go quiet and its idea of where you are falls apart again.
 - *Sight* is one tight laser cone, about 8 degrees wide with a 105 km reach. It sweeps the beam like a searchlight across the place it last heard something, and wider as that goes stale. You hear it buzz, rising as the beam swings your way. Rocks and nuclear haze stop it.
 
 If the light touches you, you are seen, however cold and quiet you are. The cone is replaced by a single line to you, the buzz peaks, and a torpedo leaves about 0.6 seconds later. Put a rock between you for a second to break the lock, and it goes back to searching around that spot. It can have two torpedoes in the air, and it may shoot the rock you are behind. Within 6.5 km it notices you without the beam.
 
-**Nukes** have momentum too. They swing round and burn like a ship, with a thruster slightly weaker than yours at full. About a second from impact they commit, and you hear the countdown. They also go off when they run out of fuel.
+**Nukes** have momentum too. They swing round and burn like a ship, with a thruster slightly weaker than yours at full. The hunter's laser on you is what guides them. Break the lock and they fly to the spot where they last had you and go off there, unless the laser finds you again first. One fired at the rock you are behind only flies to the rock. About a second from impact they commit, and you hear the countdown. After that, breaking the lock is too late. They also go off when they run out of fuel.
 
 - Inside 4.5 km with nothing in between, you die.
 - A shock front rolls outward, breaking rocks, throwing others and leaving them red hot.
@@ -126,6 +126,8 @@ tests/
 **Drawing rocks.** Each shape is drawn in batches at several levels of detail. Inside visual range a rock shows the faces your ship has seen. Beyond it you get an outline. If the frame rate drops, detail goes first and then range.
 
 **Torpedo guidance.** `meet()` in `sim.js` finds the one direction to burn in, held, that brings the torpedo to its target. The same sum covers closing in, overshooting and coming back.
+
+`FOE.footsteps: true` in `src/enemy.js` switches on another rule: on patrol the hunter is deaf except as one of its pulses passes over you, so you can move between them.
 
 **The hunter's** two moods are in `prowl()`. The older states in `decide()` only run when `FOE.bold` is off. `track()` is its hearing and its searchlight. `e.est` is where it believes you are, `e.fix` how good its hearing fix is, `e.spread` how widely it searches, `e.look` where the light points and `e.lock` whether it has you.
 

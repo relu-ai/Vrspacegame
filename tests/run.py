@@ -70,8 +70,9 @@ def nuke_breaks_rocks_and_kills_up_close(h):
     assert killed
 
 
-def it_hears_you_only_if_you_move_as_its_pulse_passes(h):
+def footsteps_rule_hears_you_only_if_you_move_as_its_pulse_passes(h):
     h.wait(2000)
+    h.js('G_.FOE.footsteps=true')
     h.place_hunter(150)
     h.js('window.N=G_.au.pulses||0;G_.w.foe.pinged=G_.w.time-100')
     h.until('(G_.au.pulses||0)>N', 40)
@@ -99,6 +100,34 @@ def while_hunting_it_hears_thrust_without_pulses_then_pulses_again(h):
     h.until("G_.w.foe.state=='patrol'&&G_.w.foe.pinged>=N", 30)
 
 
+def torpedo_goes_to_your_last_position_when_the_lock_breaks(h):
+    h.wait(2000)
+    h.place_hunter(230)
+    h.js('Object.assign(G_.w.foe,{tubes:1,cool:0})')
+    # the beam is held on you, until K puts a rock in the way
+    h.js("""(()=>{const w=G_.w,k={...w.rocks[0],p:[9e3,0,0],v:[0,0,0],r:7};window.K=k;window.HIDE=false;(w.loose??=[]).push(k);
+      window.I=setInterval(()=>{const w=G_.w,e=w.foe;if(!e)return;k.p=HIDE?w.s.p.map((v,i)=>v+(e.p[i]-v)*14/e.R):[9e3,0,0];k.v=[0,0,0];
+      if(!w.loose.includes(k))w.loose.push(k);Object.assign(e,{light:true,state:'seek',heardAt:w.time,fix:1,spread:.001});
+      e.look=w.s.p.map((v,i)=>(v-e.p[i])/e.R);e.est={p:[...w.s.p],v:[...w.s.v]};if(w.ts?.length)e.tubes=0},8)})()""")
+    h.until("G_.w.ts&&G_.w.ts.length>0", 60)
+    assert not h.js('G_.w.ts[0].dumb')
+    h.js('window.HIDE=true')
+    h.until('G_.w.ts[0]?.dumb', 10)
+    h.shot('lock-broken')
+    h.js("G_.w.s.v=[0,9,0];window.L=[...G_.w.ts[0].c.last.p];window.B=null;window.J=setInterval(()=>{const c=G_.w.clouds?.at(-1);if(c&&!B)B=Math.hypot(...c.p.map((x,i)=>x-L[i]))},5)")
+    h.until('B!==null', 60)
+    assert h.js('B') < 25, h.js('B')
+
+
+def patrol_hears_a_loud_engine_at_any_time(h):
+    h.wait(2000)
+    h.place_hunter(150)
+    h.wait(1000)
+    assert h.js('G_.w.foe.state') == 'patrol'
+    h.button('right', 'trigger', 0.7)
+    h.until("G_.w.foe.state==='seek'", 40)
+
+
 def hunter_kills_a_noisy_ship_then_you_fly_again(h):
     h.wait(2000)
     h.place_hunter(130, quiet=False)
@@ -116,8 +145,10 @@ TESTS = [
     hunter_pulse_is_heard,
     searchlight_spots_in_the_open_but_not_through_rock,
     nuke_breaks_rocks_and_kills_up_close,
-    it_hears_you_only_if_you_move_as_its_pulse_passes,
+    footsteps_rule_hears_you_only_if_you_move_as_its_pulse_passes,
     while_hunting_it_hears_thrust_without_pulses_then_pulses_again,
+    torpedo_goes_to_your_last_position_when_the_lock_breaks,
+    patrol_hears_a_loud_engine_at_any_time,
     hunter_kills_a_noisy_ship_then_you_fly_again,
 ]
 

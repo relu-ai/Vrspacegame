@@ -716,7 +716,7 @@ function step(w, dt) {
   let best = null,
     bd = 1e9;
   for (const q of w.ts) {
-    const D = L3(sub(q.p, s.p)) - (q.armed !== undefined ? 500 : 0);
+    const D = L3(sub(q.p, s.p)) - (q.armed !== undefined ? 500 : 0) + (q.dumb ? 1000 : 0);
     if (D < bd) {
       bd = D;
       best = q;
@@ -741,18 +741,22 @@ function guide(w, dt) {
   // what the torpedo believes
   const R0 = L3(sub(s.p, t.p));
   w.blind = cover(w);
-  w.sees = !w.blind && (w.lidar || R0 < seenFrom(s.sig) || R0 < K.seek);
+  // the hunter's laser on you is what steers it. Without that it flies to where it last had you, and goes off there
+  w.sees = t.foe ? !!w.foe?.sees : !w.blind && (w.lidar || R0 < seenFrom(s.sig) || R0 < K.seek);
+  t.dumb = !!t.foe && !w.sees && !t.rock;
   if (!w.sees) w.hid += dt;
   else {
     const e = R0 * (w.lidar ? 0 : 0.006);
     w.last = { p: s.p.map((v, i) => v + e * Math.sin(w.e[i] + w.time * 0.2)), v: [...s.v], at: w.time };
   }
   const l = w.last,
-    at = mad(l.p, l.v, w.time - l.at),
+    at = t.dumb ? l.p : mad(l.p, l.v, w.time - l.at),
     V0 = L3(t.v) || 0.01;
-  if (t.rock && (w.sees || !near(w, t.rock.p, 1).includes(t.rock))) t.rock = null;
+  if (t.rock && (w.sees || !near(w, t.rock.p, 1).includes(t.rock))) {
+    t.rock = null;
+  }
   const T = t.rock ? t.rock.p : at,
-    tv = t.rock ? t.rock.v || [0, 0, 0] : l.v,
+    tv = t.rock ? t.rock.v || [0, 0, 0] : t.dumb ? [0, 0, 0] : l.v,
     rr = sub(T, t.p),
     vr = sub(tv, t.v),
     R = L3(rr),
@@ -817,7 +821,8 @@ function guide(w, dt) {
     f = Math.max(0, Math.min(1, -dot3(o, e) / (dot3(e, e) || 1))),
     nigh = L3(mad(o, e, f));
   w.min = Math.min(w.min, nigh);
-  const open = dot3(n, sub(t.v, s.v));
+  const open = dot3(n, sub(t.v, s.v)),
+    over = t.dumb ? dot3(sub(t.p, l.p), t.v) : open; // past its target?
   if (open < 0) {
     t.closing = true;
     t.best = Math.min(t.best ?? 1e9, nigh);
@@ -831,7 +836,7 @@ function guide(w, dt) {
   }
   if (t.armed !== undefined) {
     t.armed -= dt;
-    if (t.armed <= 0 || (open > 0 && w.time - t.lit > 1)) {
+    if (t.armed <= 0 || (over > 0 && w.time - t.lit > 1)) {
       burst(w, null);
       end('spent');
       return;
