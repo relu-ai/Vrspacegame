@@ -29,11 +29,12 @@ def scan_identifies_the_hunter_then_times_out(h):
     h.wait(4000)
     h.place_hunter(100, yaw=-0.1)
     h.wait(1500)
-    assert not h.js('G_.foeVis'), 'visible before the scan'
+    h.shot('hunter-dark')
+    assert h.js('G_.foeVis') and not h.js('G_.foeLit'), 'it should be a dark shape before the scan'
     h.scan()
-    h.until('G_.foeVis', 20)
+    h.until('G_.foeLit>.5', 20)
     h.shot('hunter-scanned')
-    h.until('!G_.foeVis', 90)
+    h.until('!G_.foeLit', 90)
 
 
 def hunter_pulse_is_heard(h):
@@ -50,7 +51,7 @@ def searchlight_spots_in_the_open_but_not_through_rock(h):
     # held on you by hand, first with a rock in the way
     h.js("""(()=>{const w=G_.w,e=w.foe,k={...w.rocks[0],p:w.s.p.map((v,i)=>v+(e.p[i]-v)*.5),v:[0,0,0],r:9};
       (w.loose??=[]).push(k);window.K=k;window.I=setInterval(()=>{const w=G_.w,e=w.foe;k.p=w.s.p.map((v,i)=>v+(e.p[i]-v)*.5);
-      const d=w.s.p.map((v,i)=>v-e.p[i]),m=Math.hypot(...d);e.look=d.map(x=>x/m);e.est={p:[...w.s.p],v:[0,0,0]};e.heardAt=w.time;e.spread=.001},10)})()""")
+      const d=w.s.p.map((v,i)=>v-e.p[i]),m=Math.hypot(...d);e.look=d.map(x=>x/m);e.est={p:[...w.s.p],v:[0,0,0]};e.heardAt=w.time;e.fix=1;e.light=true;e.spread=.001},10)})()""")
     h.wait(4000)
     assert not h.js('G_.w.foe.lock'), 'spotted through a rock'
     h.js('G_.w.loose=G_.w.loose.filter(k=>k!==K)')

@@ -60,7 +60,7 @@ class Headset:
           d=rot([Math.sin(y)*Math.cos(p),Math.sin(p),-Math.cos(y)*Math.cos(p)],iq),P=w.s.p.map((v,i)=>v+d[i]*{distance});
           if(G_.clear(w,w.s.p,P)){{const e=G_.arrive(w);e.p=P;e.v=[0,0,0];return}}}}}})()""")
         if quiet:
-            self.js("Object.assign(G_.w.foe,{state:'listen',until:1e9,cool:1e9,pinged:G_.w.time+1e6})")
+            self.js("Object.assign(G_.w.foe,{state:'patrol',until:1e9,cool:1e9,tubes:0,pinged:G_.w.time+1e6})")
 
 
 @contextlib.contextmanager

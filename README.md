@@ -51,7 +51,7 @@ The hunter flies with the same helm code as you, and both ships are found throug
 
 - *Heat* works like sound for the hunter. The harder you burn, the further it carries, growing exponentially with thrust. A rock in the way cuts the range by 40%.
 - *Active scanning.* A pulse maps the rocks out to about 82 km and can be heard for a long way, even round rocks. It gives the hunter a good idea of where you are.
-- *Passive listening* is always on. A pulse from the hunter rolls over the rocks in pink, and you hear it as it passes.
+- *Passive listening* is always on. A pulse from the hunter rolls over the rocks in red, and you hear it as it passes.
 - *Cold and quiet*, you are a small ship among thousands of rocks.
 
 | Your engine | You can see a ship like you from | The hunter hears you from, with nothing in between |
@@ -61,14 +61,19 @@ The hunter flies with the same helm code as you, and both ships are found throug
 | 85% trigger | 51 km | 124 km |
 | Full | 303 km | 530 km |
 
-**Seeing the hunter.** It looks like nothing much until your scan identifies it. Then you see the ship for a few seconds, unless a rock is in front of it.
+**Seeing in the dark.** Your cameras make out rocks and ships as dark shapes against a dark sky, as far as a scan reaches. A pulse turns the lights on: everything it touches is lit for a few seconds, the hunter included. It also tells the hunter where you are.
 
-**The hunter** does not hide. It has two senses:
+**The hunter** does not hide. It has two moods:
+
+- *Patrol.* Its light is off. It wanders between the rocks, pulsing and listening.
+- *Seek.* It has heard something, so the pulses stop and its searchlight comes on. If rock blocks its view or it finds nothing, it swings round the flank for another angle. After about 20 seconds without a sound or a glimpse it goes back to patrol.
+
+And two senses:
 
 - *Hearing* gives it a rough direction and distance from your engine, your pulses and the echo of its own. While you keep making noise the guess keeps improving, faster the louder you are, and the search tightens around you. Go quiet and it falls apart again.
 - *Sight* is one tight laser cone, about 8 degrees wide with a 105 km reach. It sweeps the beam like a searchlight across the place it last heard something, and wider as that goes stale. You hear it buzz, rising as the beam swings your way. Rocks and nuclear haze stop it.
 
-It can only fire at you once the beam has rested on you for a moment. Then it locks, the beam narrows and follows you, and it shoots. Put a rock between you for a second to break the lock, and it goes back to searching around that spot. It can have two torpedoes in the air, and it may shoot the rock you are behind. Within 6.5 km it notices you without the beam.
+If the light touches you, you are seen, however cold and quiet you are. The cone snaps to a thin laser on you, and a torpedo leaves about 0.6 seconds later. Put a rock between you for a second to break the lock, and it goes back to searching around that spot. It can have two torpedoes in the air, and it may shoot the rock you are behind. Within 6.5 km it notices you without the beam.
 
 **Nukes** have momentum too. They swing round and burn like a ship, with a thruster slightly weaker than yours at full. About a second from impact they commit, and you hear the countdown. They also go off when they run out of fuel.
 
@@ -122,7 +127,7 @@ tests/
 
 **Torpedo guidance.** `meet()` in `sim.js` finds the one direction to burn in, held, that brings the torpedo to its target. The same sum covers closing in, overshooting and coming back.
 
-**The hunter** moves between a few states in `decide()`: `listen`, `search`, `stalk`, `tail` (close in) and `relocate`. `track()` is its hearing and its searchlight. `e.est` is where it believes you are, `e.fix` how good its hearing fix is, `e.spread` how widely it searches, `e.look` where the light points and `e.lock` whether it has you.
+**The hunter's** two moods are in `prowl()`. The older states in `decide()` only run when `FOE.bold` is off. `track()` is its hearing and its searchlight. `e.est` is where it believes you are, `e.fix` how good its hearing fix is, `e.spread` how widely it searches, `e.look` where the light points and `e.lock` whether it has you.
 
 **Sound** is synthesised with Web Audio. There are no audio files.
 

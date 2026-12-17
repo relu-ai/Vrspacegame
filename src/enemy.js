@@ -33,10 +33,9 @@ const FOE = {
   bold: true, // never hides or goes dark. Set false for the stealthy hunter
   salvo: 2, // torpedoes allowed in the air at once
   beat: 27, // sim seconds between its search pulses
-  cold2: 235, // its pulse finds a cold, silent ship this close
   start: 340, // arrives about this far away
   far: 1100, // gives up beyond this once the trail is cold
-  cold: 520, // sim seconds without contact before it gives up
+  cold: 1500, // sim seconds without contact before it gives up
   gain: 13,
   lose: 90,
   shoot: 0.66,
@@ -48,7 +47,9 @@ const FOE = {
   sight: 420, // reach of the searchlight
   half: 0.07, // half-angle of the searchlight, radians
   sweep: 0.3, // fastest it turns the light while searching, radians per sim second
-  dwell: 0.75, // how long the light must rest on you, at full reach, to spot you
+  hold: 2.2, // sim seconds it holds its laser on you before firing
+  patience: 75, // sim seconds it keeps seeking without a sound or a glimpse
+  echo: 115, // its pulse picks up a cold, silent ship this close
   tubes: 1e9,
 };
 function arrive(w, D = FOE.start + (w.rnd() - 0.5) * 70) {
@@ -87,6 +88,7 @@ function arrive(w, D = FOE.start + (w.rnd() - 0.5) * 70) {
     heard1: w.pulsed,
     look: unit(flat(any(r), [0, 1, 0])),
     lock: false,
+    light: false,
     spot: 0,
     spread: 0.8,
     fix: 0.1,
@@ -149,9 +151,12 @@ function track(w, e, dt) {
       w.ev.push('unlocked');
     }
   } else {
-    const lit = open && ((off < FOE.half && R < FOE.sight) || R < FOE.touch);
-    e.spot = lit ? e.spot + dt / (FOE.dwell * (0.35 + (0.65 * R) / FOE.sight)) : Math.max(0, e.spot - dt / 2);
-    if (e.spot >= 1) {
+    const lit = open && ((e.light && off < FOE.half && R < FOE.sight) || R < FOE.touch);
+    // light on you is enough, however cold and quiet you are
+    e.spot = lit ? 1 : 0;
+    if (lit) {
+      e.light = true;
+      e.cool = Math.min(e.cool, w.time);
       e.lock = true;
       e.lostAt = w.time;
       e.log.spotted = (e.log.spotted || 0) + 1;
@@ -175,7 +180,7 @@ function track(w, e, dt) {
     rate = 0.9;
   if (!e.lock) {
     e.sweep += dt;
-    const sp = Math.min(1.15, e.spread * (1 + (w.time - e.heardAt) / 20) + (w.time - e.heardAt) / 90),
+    const sp = Math.min(1.15, e.spread * (1 + (w.time - e.heardAt) / 9) + (w.time - e.heardAt) / 45),
       f = Math.min(0.42, 0.11 / sp + 0.16),
       a = unit(flat(Math.abs(c[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0], c)),
       b = [c[1] * a[2] - c[2] * a[1], c[2] * a[0] - c[0] * a[2], c[0] * a[1] - c[1] * a[0]];
@@ -206,7 +211,7 @@ function shaken(w, e) {
   e.cool = Math.max(e.cool, w.time + 12);
   e.pinged = Math.max(e.pinged, w.time + (FOE.bold ? 9 : -95));
   e.seen = Math.min(e.seen, w.time - 4);
-  e.state = 'listen';
+  if (!FOE.bold) e.state = 'listen';
   e.until = w.time + 15 + w.rnd() * 8;
   e.log.dust = (e.log.dust || 0) + 1;
 }
@@ -217,12 +222,12 @@ function ping(w, e) {
   w.ev.push('foeping');
   if (
     !w.over &&
-    ((e.open && e.R < (!FOE.bold || w.lidar || (w.s.sig || 0) > 0.08 ? FOE.scan : FOE.cold2)) ||
+    ((e.open && e.R < (!FOE.bold || w.lidar || (w.s.sig || 0) > 0.08 ? FOE.scan : FOE.echo)) ||
       (w.time - (w.pulsed ?? -99) < 25 && e.R < FOE.scan))
   ) {
     // an engine or a recent pulse rings back clearly, a cold hull barely
     const loud = (w.s.sig || 0) > 0.08 || w.time - (w.pulsed ?? -99) < 25;
-    if (!e.lock && (loud || e.fix < 0.12)) hear(w, e, loud ? Math.max(e.fix, 0.65) : 0.12);
+    if (!e.lock && (loud || e.fix < 0.12)) hear(w, e, loud ? Math.max(e.fix, 0.65) : 0.25);
   }
 }
 const go = (w, e, state, len) => {
@@ -260,7 +265,7 @@ function tail(w, e, dt, u, R) {
   e.wish = mad(mad(mul(e.side, 6.5), u, R < 45 ? -5 : R > 75 ? 3 : 0), e.est.v, 0.95);
   const m = L3(e.wish);
   if (m > 12.5) e.wish = mul(e.wish, 12.5 / m);
-  shoot(w, e, u, R, 0.4, 14, 4.5);
+  shoot(w, e, u, R, 0.4, 14, FOE.bold ? FOE.hold : 4.5);
 }
 // before it fires it has to hold you in its targeting beam. You hear that. Break the line and it starts again
 const flying = (w) =>
@@ -319,6 +324,75 @@ function shoot(w, e, u, R, q, min, hold = 5.5) {
     }
   }
 }
+// ---------- two moods. Patrol: light off, wandering between rocks, pulsing and listening.
+// Seek: light on, closing on what it heard. When it loses you it swings round the flank for a new angle, and in the end gives up and patrols
+function prowl(w, e, dt, u, R) {
+  const r = w.rnd,
+    fresh = w.time - Math.max(e.seen, e.heardAt);
+  if (e.state !== 'patrol' && e.state !== 'seek') go(w, e, 'patrol', 1e9);
+  if (e.state === 'patrol') {
+    e.light = false;
+    if (e.lock || (fresh < 1 && e.fix > 0.2)) {
+      go(w, e, 'seek', 1e9);
+      e.goal = null;
+      e.light = true;
+      e.sweep = 0;
+      w.ev.push('seek');
+    } else {
+      // it works outward from where it last had a trace of you
+      if (!e.goal || w.time > e.until || L3(sub(e.goal, e.p)) < 25) {
+        e.goal = mad(mad(e.est.p, any(r), 120 + r() * 150), u, -R * 0.25);
+        e.until = w.time + 90;
+      }
+      e.wish = toward(e, e.goal, 8);
+      return 0.6;
+    }
+  }
+  e.light = true;
+  if (e.lock) {
+    e.goal = null;
+    if (R < (e.close ? 110 : 75)) {
+      e.close = true;
+      tail(w, e, dt, u, R);
+      return 0.95;
+    }
+    e.close = false;
+    e.side = unit(flat(e.side || any(r), u));
+    e.wish = mad(mad(mul(e.side, 4), u, R > 190 ? 7 : 3), e.est.v, 0.95);
+    shoot(w, e, u, R, FOE.shoot, 6, FOE.hold);
+  } else {
+    if (fresh > FOE.patience) {
+      e.goal = null;
+      e.light = false;
+      go(w, e, 'patrol', 1e9);
+      e.pinged = w.time + 12; // it moves off before it pulses again
+      return 0.6;
+    }
+    const see = clear(w, e.p, e.est.p);
+    if (e.goal) push(e.goal, e.est.v, dt);
+    // blocked, or it has stared long enough: pick the best new angle on the spot
+    if (!e.goal ? !see || fresh > 14 || R < 60 : w.time > e.until || L3(sub(e.goal, e.p)) < 16) {
+      const back = mul(u, -1),
+        rad = Math.max(55, Math.min(120, R * 0.8));
+      let best = null;
+      for (let i = 0; i < 14; i++) {
+        const a = 0.9 + r() * 1.1,
+          q = mad(e.est.p, unit(mad(mul(back, Math.cos(a)), unit(flat(any(r), u)), Math.sin(a))), rad),
+          score =
+            (clear(w, q, e.est.p) ? 0 : 200) + L3(sub(q, e.p)) + (near(w, q, 1).some((k) => L3(sub(k.p, q)) < k.r + 5) ? 400 : 0);
+        if (!best || score < best.score) best = { q, score };
+      }
+      e.goal = best.q;
+      e.until = w.time + 45;
+      e.log.flank = (e.log.flank || 0) + 1;
+    }
+    e.wish = mad(e.goal ? toward(e, e.goal, 11) : mul(u, R > 130 ? 8 : 2), e.est.v, 0.8);
+    shoot(w, e, u, R, FOE.shoot, 6, FOE.hold);
+  }
+  const m = L3(e.wish);
+  if (m > 12.5) e.wish = mul(e.wish, 12.5 / m);
+  return 0.9;
+}
 function decide(w, e, dt) {
   const r = w.rnd,
     d = sub(e.est.p, e.p),
@@ -328,7 +402,8 @@ function decide(w, e, dt) {
   let hard = 0.8;
   e.dt = dt;
   if (e.aimedAt !== undefined && w.time - e.aimedAt > 0.2) e.paint = Math.max(0, e.paint - dt * 0.45);
-  if (fresh < 3 && R < (e.state === 'tail' ? 110 : 75)) {
+  if (FOE.bold) hard = prowl(w, e, dt, u, R);
+  else if (fresh < 3 && R < (e.state === 'tail' ? 110 : 75)) {
     if (e.state !== 'tail') go(w, e, 'tail', 1e9);
     hard = 0.95;
     tail(w, e, dt, u, R);
@@ -463,7 +538,7 @@ function hunt(w, dt) {
     e.heard1 = w.pulsed;
     if (w.pulsed !== undefined && e.R < FOE.ears && !w.over && !e.lock) {
       hear(w, e, Math.max(e.fix, 0.8));
-      if (e.state !== 'tail') go(w, e, 'stalk', 1e9);
+      if (!FOE.bold && e.state !== 'tail') go(w, e, 'stalk', 1e9);
     }
   }
   shaken(w, e);
@@ -471,7 +546,7 @@ function hunt(w, dt) {
   else e.thr = 0;
   helm(e, dt, e.aim, e.thr, e.stop, 'Mixed');
   glow(e, e.stop, dt);
-  if (FOE.bold && !w.over && w.time - e.pinged > FOE.beat && w.time - (e.beam ?? -9) > 2) ping(w, e);
+  if (FOE.bold && !w.over && e.state === 'patrol' && w.time - e.pinged > FOE.beat) ping(w, e);
   push(e.p, e.v, dt);
   push(e.v, e.a, dt);
   if (bounce(w, e)) e.log.bump = (e.log.bump || 0) + 1;
