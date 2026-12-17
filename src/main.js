@@ -39,7 +39,7 @@ const TAU = Math.PI * 2,
         a = i * 2.39996;
       return [Math.cos(a) * r, y, Math.sin(a) * r];
     });
-// Everything is orange except the torpedo alert (RED) and the hunter (FOEC)
+// Rocks are grey. Everything else is orange except the torpedo alert (RED) and the hunter (FOEC)
 const INK = [1, 0.6, 0.16],
   DIM = [0.72, 0.36, 0.08],
   PALE = [0.95, 0.5, 0.12],
@@ -85,12 +85,12 @@ const RNG = (s) => () => {
   return (s >>> 0) / 4294967296;
 };
 const LOOK = [
-  [0.5, 0.31, 0.15],
-  [1, 0.8, 0.5],
-  [1, 0.5, 0.12],
-  [0.96, 0.66, 0.16],
-  [0.82, 0.34, 0.07],
-]; // dull, bright, orange, amber, rust
+  [0.31, 0.32, 0.34],
+  [0.8, 0.82, 0.87],
+  [0.56, 0.58, 0.62],
+  [0.66, 0.68, 0.72],
+  [0.4, 0.41, 0.44],
+]; // rock greys: dull, bright, and three between
 const shapes = Array.from({ length: 9 }, (_, n) => {
   const R = RNG(n * 7919 + 11);
   for (let i = 0; i < 5; i++) R();
@@ -335,7 +335,7 @@ const solid = new T.ShaderMaterial({
   fragmentShader:
     FADE +
     `uniform vec4 uNuke,uBeam,uBeamD,uOcc[8];varying vec3 tp;uniform mat4 modelMatrixF;varying float fgone;uniform float uFront,uDim;varying vec3 wp;varying float d,vis,hot,far,k,born;float uFoeD(float g){float f=fract(g*1.1);return smoothstep(.5,.72,f)*(1.-smoothstep(.85,1.,f));}void main(){float e=edge(wp)*smoothstep(0.,.06,far),nearEye=length(wp-cameraPosition);if((born>.5&&d>uFront)||e<.02||nearEye<.2+.16*fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5))discard;
-    vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));float lit=step(0.,dot(n,uC-wp)),gone=uFront-d;vec3 c=mix(vec3(.032,.022,.014),vec3(.115,.072,.036),clamp(k,0.,1.)*vis)*max(uDim,.85*(1.-smoothstep(100.,150.,d)));
+    vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));float lit=step(0.,dot(n,uC-wp)),gone=uFront-d;vec3 c=mix(vec3(.024,.025,.027),vec3(.088,.091,.097),clamp(k,0.,1.)*vis)*max(uDim,.85*(1.-smoothstep(100.,150.,d)));
     // the front: a hard bright edge, then contour lines trailing behind it
     float lead=exp(-abs(gone)*1.7),tail=gone>0.?exp(-gone/11.):0.,lines=smoothstep(.55,.75,fract(d*1.35))*(1.-smoothstep(.85,1.,fract(d*1.35)));c+=lit*(vec3(1.,.78,.45)*lead*.9+vec3(.9,.42,.08)*tail*(.16+.75*lines));
     if(fgone>-4.&&fgone<70.){float d2=uFoeD(fgone),L2=exp(-abs(fgone)*1.2),T2=fgone>0.?exp(-fgone/12.):0.;c+=vec3(1.,.4,.68)*L2*.95+vec3(.85,.16,.42)*T2*(.2+.8*d2);}
@@ -352,7 +352,7 @@ const wire = new T.ShaderMaterial({
   blending: T.AdditiveBlending,
   vertexShader:
     INST +
-    'uniform float uDim;attribute vec3 c;attribute float edg;varying vec4 col;void main(){vec3 w=place();float gone=uFront-d,flare=gone>0.?exp(-gone/12.):0.,bare=(1.-vis)*edg*((iK.w<.5||d<uFront)?1.:0.);vec3 k=mix(c,vec3(1.,.88,.62)*length(c),min(hot,1.)*.7);col=vec4(k*(lamp(d,uDim)+hot*.4)+(vec3(1.,.55,.14)*.6+c)*flare*1.1+vec3(1.,.4,.68)*(fgone>0.?exp(-fgone/13.):0.)*1.2,max(vis,bare*.3)*far*(1.-smoothstep(112.,146.,d))*smoothstep(.22,.5,length(w-cameraPosition)));gl_Position=vis+bare>0.?projectionMatrix*viewMatrix*vec4(w,1.):vec4(2.,2.,2.,1.);}',
+    'uniform float uDim;attribute vec3 c;attribute float edg;varying vec4 col;void main(){vec3 w=place();float gone=uFront-d,flare=gone>0.?exp(-gone/12.):0.,bare=(1.-vis)*edg*((iK.w<.5||d<uFront)?1.:0.);vec3 k=mix(c,vec3(1.,.6,.22)*length(c),min(hot,1.)*.8);col=vec4(k*(lamp(d,uDim)+hot*.4)+(vec3(1.,.55,.14)*.6+c)*flare*1.1+vec3(1.,.4,.68)*(fgone>0.?exp(-fgone/13.):0.)*1.2,max(vis,bare*.3)*far*(1.-smoothstep(112.,146.,d))*smoothstep(.22,.5,length(w-cameraPosition)));gl_Position=vis+bare>0.?projectionMatrix*viewMatrix*vec4(w,1.):vec4(2.,2.,2.,1.);}',
   fragmentShader: FADE + 'varying vec4 col;varying vec3 wp;void main(){gl_FragColor=vec4(col.rgb,col.a*edge(wp));}',
 });
 // outline: an edge counts when one side of it faces you and the other does not. Worked out from between the eyes, so both see the same line
@@ -363,7 +363,7 @@ const outline = new T.ShaderMaterial({
   blending: T.AdditiveBlending,
   vertexShader:
     INST +
-    'uniform float uDim;uniform vec3 uEye;attribute vec3 n1,n2;varying vec4 col;vec3 spin(vec3 v){return v+2.*cross(iQ.xyz,cross(iQ.xyz,v)+iQ.w*v);}void main(){vec3 w=place(),e=spin(position*iK.x)+iP-uEye;float on=dot(spin(n1),e)*dot(spin(n2),e)<0.&&(iK.w<.5||d<uFront)?1.:0.,gone=uFront-d,flare=gone>0.?exp(-gone/16.):0.;vec3 k=mix(vec3(.8,.42,.11),vec3(1.,.88,.62),min(hot,1.)*.7);col=vec4(k*(lamp(d,uDim)+hot*.4)+vec3(1.,.6,.2)*flare*1.6+vec3(1.,.4,.68)*(fgone>0.?exp(-fgone/17.):0.)*1.9,on*(1.-smoothstep(250.,330.,d))*mix(.3,.8,exp(-max(0.,d-120.)/90.))*smoothstep(112.,146.,d));gl_Position=on>0.?projectionMatrix*viewMatrix*vec4(w,1.):vec4(2.,2.,2.,1.);}',
+    'uniform float uDim;uniform vec3 uEye;attribute vec3 n1,n2;varying vec4 col;vec3 spin(vec3 v){return v+2.*cross(iQ.xyz,cross(iQ.xyz,v)+iQ.w*v);}void main(){vec3 w=place(),e=spin(position*iK.x)+iP-uEye;float on=dot(spin(n1),e)*dot(spin(n2),e)<0.&&(iK.w<.5||d<uFront)?1.:0.,gone=uFront-d,flare=gone>0.?exp(-gone/16.):0.;vec3 k=mix(vec3(.46,.48,.52),vec3(1.,.6,.22),min(hot,1.)*.8);col=vec4(k*(lamp(d,uDim)+hot*.4)+vec3(1.,.6,.2)*flare*1.6+vec3(1.,.4,.68)*(fgone>0.?exp(-fgone/17.):0.)*1.9,on*(1.-smoothstep(250.,330.,d))*mix(.3,.8,exp(-max(0.,d-120.)/90.))*smoothstep(112.,146.,d));gl_Position=on>0.?projectionMatrix*viewMatrix*vec4(w,1.):vec4(2.,2.,2.,1.);}',
   fragmentShader: FADE + 'varying vec4 col;varying vec3 wp;void main(){gl_FragColor=vec4(col.rgb,col.a*edge(wp));}',
 });
 function Batch(geo, mat, cap, count, order) {
@@ -1738,7 +1738,7 @@ function draw() {
           (Math.round(s.p[2] / G0) + l) * G0 - s.p[2],
         ];
         if (v > 0.4) streak.add(q, mad(q, s.v, 0.35), DIM, Math.min(0.75, 0.3 + v * 0.06), 0.8);
-        else dust.add(q, DIM, 0.5, 0.8);
+        else dust.add(q, [0.5, 0.52, 0.56], 0.5, 0.8);
       }
   for (const q of w.ts || []) {
     const tr = q.tr || [],
