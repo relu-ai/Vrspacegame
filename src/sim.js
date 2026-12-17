@@ -273,14 +273,14 @@ function collide(w, o, H) {
 const burn = (t) => (t < 0.85 ? (t / 0.85) * K.safe : K.safe + ((t - 0.85) / 0.15) * (K.sa - K.safe));
 function helm(o, h, aim, thr, stop, mix, strain = 0, out = false) {
   const load = L3(o.a) / G / GAIN,
-    ang = Math.acos(Math.max(-1, Math.min(1, dot3(o.nose, aim)))),
+    ang = aim ? Math.acos(Math.max(-1, Math.min(1, dot3(o.nose, aim)))) : 0, // no aim: hold this heading
     H = HULLS.you;
   if (!out) {
     spin(o, aim, h, H.turn / (1 + strain), H.spin);
     // the pilot slowly rolls back to level
     const u = mad([0, 1, 0], o.nose, -o.nose[1]),
       l = L3(u);
-    if (l > 0.3) {
+    if (aim && l > 0.3) {
       const q = mad(o.up, mul(u, 1 / l), 0.35 * h);
       o.up = mul(q, 1 / (L3(q) || 1));
     }

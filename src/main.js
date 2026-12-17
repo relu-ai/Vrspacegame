@@ -2601,7 +2601,8 @@ function frame(now) {
       if (!w.over) {
         s.nose = nose;
         w.jet = w.out > 0 ? 0 : stop;
-        helm(s, h, aimAt, thr, stop, mix, w.strain * 0.35, false);
+        // off the trigger it drifts as it was pointing, so you can look around without turning the ship
+        helm(s, h, thr > 0.02 ? aimAt : null, thr, stop, mix, w.strain * 0.35, false);
         nose = s.nose;
       }
       const was = w.faints;

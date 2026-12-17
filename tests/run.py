@@ -16,6 +16,23 @@ def flying_and_braking(h):
     h.button('left', 'trigger', 0)
 
 
+def ship_holds_its_heading_until_you_thrust(h):
+    h.button('right', 'trigger', 0.4)
+    h.wait(2500)
+    h.button('right', 'trigger', 0)
+    h.wait(2500)
+    nose = 'G_.nose.map(v=>+v.toFixed(3)).join()'
+    before, view = h.js(nose), h.js('G_.q.map(v=>+v.toFixed(3)).join()')
+    h.aim('right', 1.0, -0.2)
+    h.wait(3000)
+    off = h.js('Math.acos(G_.nose.reduce((a,v,i)=>a+v*G_.aim[i],0))')
+    assert off > 0.3, f'the aim should have moved away from the nose: {off}'
+    assert h.js(nose) == before, 'the ship turned without thrust'
+    assert h.js('G_.q.map(v=>+v.toFixed(3)).join()') == view, 'the view turned without thrust'
+    h.button('right', 'trigger', 0.4)
+    h.until('Math.acos(Math.min(1,G_.nose.reduce((a,v,i)=>a+v*G_.aim[i],0)))<.15', 40)
+
+
 def scan_is_one_pulse_with_a_cooldown(h):
     h.wait(5000)
     before = h.js('G_.au.rings||0')
@@ -140,6 +157,7 @@ def hunter_kills_a_noisy_ship_then_you_fly_again(h):
 
 TESTS = [
     flying_and_braking,
+    ship_holds_its_heading_until_you_thrust,
     scan_is_one_pulse_with_a_cooldown,
     scan_identifies_the_hunter_then_times_out,
     hunter_pulse_is_heard,
