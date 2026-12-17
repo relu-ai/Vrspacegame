@@ -49,7 +49,7 @@ The hunter flies with the same helm code as you, and both ships are found throug
 
 **Being seen**
 
-- *Heat* works like sound for the hunter. The harder you burn, the further it carries, growing exponentially with thrust. A rock in the way halves the range.
+- *Heat* works like sound for the hunter. The harder you burn, the further it carries, growing exponentially with thrust. A rock in the way cuts the range by 40%.
 - *Active scanning.* A pulse maps the rocks out to about 82 km and can be heard for a long way, even round rocks. It gives the hunter a good idea of where you are.
 - *Passive listening* is always on. A pulse from the hunter rolls over the rocks in pink, and you hear it as it passes.
 - *Cold and quiet*, you are a small ship among thousands of rocks.
@@ -57,15 +57,15 @@ The hunter flies with the same helm code as you, and both ships are found throug
 | Your engine | You can see a ship like you from | The hunter hears you from, with nothing in between |
 |---|---|---|
 | Off, or braking | 16 km | Nothing to hear |
-| Half trigger | 31 km | 39 km |
-| 85% trigger | 51 km | 68 km |
-| Full | 303 km | 447 km |
+| Half trigger | 31 km | 76 km |
+| 85% trigger | 51 km | 124 km |
+| Full | 303 km | 530 km |
 
 **Seeing the hunter.** It looks like nothing much until your scan identifies it. Then you see the ship for a few seconds, unless a rock is in front of it.
 
 **The hunter** does not hide. It has two senses:
 
-- *Hearing* gives it a rough direction and distance from your engine, your pulses and the echo of its own. The louder you are, the better the guess.
+- *Hearing* gives it a rough direction and distance from your engine, your pulses and the echo of its own. While you keep making noise the guess keeps improving, faster the louder you are, and the search tightens around you. Go quiet and it falls apart again.
 - *Sight* is one tight laser cone, about 8 degrees wide with a 105 km reach. It sweeps the beam like a searchlight across the place it last heard something, and wider as that goes stale. You hear it buzz, rising as the beam swings your way. Rocks and nuclear haze stop it.
 
 It can only fire at you once the beam has rested on you for a moment. Then it locks, the beam narrows and follows you, and it shoots. Put a rock between you for a second to break the lock, and it goes back to searching around that spot. It can have two torpedoes in the air, and it may shoot the rock you are behind. Within 6.5 km it notices you without the beam.
@@ -122,7 +122,7 @@ tests/
 
 **Torpedo guidance.** `meet()` in `sim.js` finds the one direction to burn in, held, that brings the torpedo to its target. The same sum covers closing in, overshooting and coming back.
 
-**The hunter** moves between a few states in `decide()`: `listen`, `search`, `stalk`, `tail` (close in) and `relocate`. `track()` is its hearing and its searchlight. `e.est` is where it believes you are, `e.spread` how unsure it is, `e.look` where the light points and `e.lock` whether it has you.
+**The hunter** moves between a few states in `decide()`: `listen`, `search`, `stalk`, `tail` (close in) and `relocate`. `track()` is its hearing and its searchlight. `e.est` is where it believes you are, `e.fix` how good its hearing fix is, `e.spread` how widely it searches, `e.look` where the light points and `e.lock` whether it has you.
 
 **Sound** is synthesised with Web Audio. There are no audio files.
 
