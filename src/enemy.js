@@ -14,6 +14,9 @@ import {
   seenFrom,
   helm,
   bounce,
+  HULLS,
+  spin,
+  collide,
   fireFrom,
   dusty,
   dazzled,
@@ -67,7 +70,8 @@ function arrive(w, D = FOE.start + (w.rnd() - 0.5) * 70) {
     p,
     v: mul(any(r), 1.5),
     a: [0, 0, 0],
-    nose: [0, 0, -1],
+    nose: any(r),
+    full: 0.5,
     aim: [0, 0, -1],
     thr: 0,
     stop: 0,
@@ -274,7 +278,7 @@ function hide(w, e) {
 const toward = (e, p, V) => {
   const d = sub(p, e.p),
     D = L3(d);
-  return mul(d, Math.min(V, Math.sqrt(D * 0.5)) / (D || 1));
+  return mul(d, Math.min(V, Math.sqrt(D * (FOE.bold ? 0.22 : 0.5))) / (D || 1));
 };
 // in close it does not run: it matches your speed, slides round you and keeps shooting
 function tail(w, e, dt, u, R) {
@@ -369,21 +373,15 @@ function prowl(w, e, dt, u, R) {
         e.goal = mad(w.s.p, any(r), 60 + r() * 130);
         e.until = w.time + 90;
       }
-      e.wish = toward(e, e.goal, 11);
+      e.wish = toward(e, e.goal, 6);
       return 0.6;
     }
   }
   e.light = true;
   if (e.lock) {
     e.goal = null;
-    if (R < (e.close ? 110 : 75)) {
-      e.close = true;
-      tail(w, e, dt, u, R);
-      return 0.95;
-    }
-    e.close = false;
-    e.side = unit(flat(e.side || any(r), u));
-    e.wish = mad(mad(mul(e.side, 4), u, R > 190 ? 7 : 3), e.est.v, 0.95);
+    // it does not need to point at you to shoot. It matches your speed and holds off, and only turns to burn when it has to chase
+    e.wish = mad(e.est.v, u, R > 170 ? Math.min(7, (R - 130) * 0.08) : R < 60 ? -2 : 0);
     shoot(w, e, u, R, FOE.shoot, 6, FOE.hold);
   } else {
     if (fresh > FOE.patience) {
@@ -411,12 +409,97 @@ function prowl(w, e, dt, u, R) {
       e.until = w.time + 45;
       e.log.flank = (e.log.flank || 0) + 1;
     }
-    e.wish = mad(e.goal ? toward(e, e.goal, 11) : mul(u, R > 130 ? 8 : 2), e.est.v, 0.8);
+    e.wish = mad(e.goal ? toward(e, e.goal, 8) : mul(u, R > 130 ? 6 : 1), e.est.v, 0.8);
     shoot(w, e, u, R, FOE.shoot, 6, FOE.hold);
   }
-  const m = L3(e.wish);
-  if (m > 12.5) e.wish = mul(e.wish, 12.5 / m);
   return 0.9;
+}
+// ---------- flying a heavy ship. Where it points and where it goes are separate: small changes are made by sliding on
+// its side thrusters with the nose left alone, big ones by swinging round and lighting the main engine
+function pilot(w, e, dt) {
+  const H = HULLS.hunter,
+    r = w.rnd,
+    V = L3(e.v);
+  let w2 = e.wish ?? e.v;
+  const s0 = Math.min(L3(w2), H.top);
+  // look well ahead, because it cannot dodge late. Every so often choose the clearest way that is still roughly right
+  if (!(w.time < e.planAt)) {
+    e.planAt = w.time + 1.5;
+    const all = near(w, e.p, 4, e),
+      see = Math.min(105, 25 + Math.max(V, s0) * 12),
+      free = (u) => {
+        let best = see;
+        for (const k of all) {
+          const c = sub(k.p, e.p),
+            al = dot3(c, u);
+          if (al < 0 || al - k.r > best) continue;
+          const m = L3(mad(c, u, -al));
+          if (m < k.r + 5) best = Math.min(best, Math.max(0, al - k.r - 5));
+        }
+        return best;
+      };
+    e.way = null;
+    if (s0 > 0.5) {
+      const u = unit(w2),
+        a = unit(flat(Math.abs(u[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], u)),
+        b = [u[1] * a[2] - u[2] * a[1], u[2] * a[0] - u[0] * a[2], u[0] * a[1] - u[1] * a[0]];
+      let best = null;
+      for (const t of [0, 0.25, 0.55, 0.95])
+        for (let i = 0; i < (t ? 8 : 1); i++) {
+          const g = (i / 8) * 6.283 + t,
+            q = unit(mad(mad(mul(u, Math.cos(t)), a, Math.sin(t) * Math.cos(g)), b, Math.sin(t) * Math.sin(g))),
+            F = free(q),
+            score = (2.2 * F) / see - t + (e.kept ? 0.35 * dot3(q, e.kept) : 0);
+          if (!best || score > best.score) best = { q, F, score };
+        }
+      e.kept = best.q;
+      e.way = { u: best.q, cap: 1 + Math.sqrt(2 * H.side * best.F) * 1.4 };
+    }
+    // and is it already sliding into something?
+    e.away = null;
+    if (V > 0.3) {
+      const f = mul(e.v, 1 / V);
+      let b = null;
+      for (const k of all) {
+        const c = sub(k.p, e.p),
+          al = dot3(c, f);
+        if (al < -2 || (al - k.r) / V > 14) continue;
+        const off = mad(c, f, -al),
+          m = L3(off);
+        if (m < k.r + 4.5 && (!b || al < b.al)) b = { al, m, off };
+      }
+      if (b) e.away = mad(b.m > 0.1 ? mul(b.off, -1 / b.m) : any(r), f, -0.7);
+    }
+  }
+  if (e.way) w2 = mul(e.way.u, Math.min(s0, e.way.cap));
+  if (e.away) w2 = mad(mul(w2, 0.3), e.away, 4);
+  const dv = sub(w2, e.v),
+    m = L3(dv);
+  // swing round for the main engine only when the change is worth it
+  if (!e.burning && m > 2.6) e.burning = true;
+  if (e.burning && m < 0.9) e.burning = false;
+  spin(e, e.burning ? mul(dv, 1 / m) : null, dt, H.turn, H.spin);
+  const want = mul(dv, 0.5),
+    f = dot3(want, e.nose),
+    side = flat(want, e.nose),
+    sl = L3(side),
+    lined = e.burning && dot3(dv, e.nose) / (m || 1) > 0.94,
+    fwd = Math.max(-H.back, Math.min(lined ? H.main : H.side, f)),
+    to = mad(mul(e.nose, fwd), side, sl > H.side ? H.side / sl : 1),
+    k = 1 - Math.exp(-dt / H.spool);
+  // engines and thrusters take a moment to build and to die away
+  e.main = (e.main || 0) + ((lined ? Math.max(0, fwd) : 0) - (e.main || 0)) * k;
+  e.acc = (e.acc ?? [0, 0, 0]).map((v, i) => v + (to[i] - v) * k);
+  e.slide = mul(flat(e.acc, e.nose), 1 / H.side);
+  e.a = mul(e.nose, e.main > 0.01 ? e.main : 0); // only the main engine is hot enough to see
+  e.thr = e.main / H.main;
+  push(e.p, e.v, dt);
+  push(e.v, e.acc, dt);
+  const hit = collide(w, e, H);
+  if (hit > 0.2) {
+    e.log.bump = (e.log.bump || 0) + 1;
+    e.planAt = 0;
+  }
 }
 function decide(w, e, dt) {
   const r = w.rnd,
@@ -427,8 +510,8 @@ function decide(w, e, dt) {
   let hard = 0.8;
   e.dt = dt;
   if (e.aimedAt !== undefined && w.time - e.aimedAt > 0.2) e.paint = Math.max(0, e.paint - dt * 0.45);
-  if (FOE.bold) hard = prowl(w, e, dt, u, R);
-  else if (fresh < 3 && R < (e.state === 'tail' ? 110 : 75)) {
+  if (FOE.bold) return void prowl(w, e, dt, u, R);
+  if (fresh < 3 && R < (e.state === 'tail' ? 110 : 75)) {
     if (e.state !== 'tail') go(w, e, 'tail', 1e9);
     hard = 0.95;
     tail(w, e, dt, u, R);
@@ -568,13 +651,19 @@ function hunt(w, dt) {
   }
   shaken(w, e);
   if (!w.over) decide(w, e, dt);
-  else e.thr = 0;
-  helm(e, dt, e.aim, e.thr, e.stop, 'Mixed');
+  else {
+    e.thr = 0;
+    e.wish = null;
+  }
+  if (FOE.bold) pilot(w, e, dt);
+  else helm(e, dt, e.aim, e.thr, e.stop, 'Mixed');
   glow(e, e.stop, dt);
   if (FOE.bold && !w.over && e.state === 'patrol' && w.time - e.pinged > e.beat) ping(w, e);
-  push(e.p, e.v, dt);
-  push(e.v, e.a, dt);
-  if (bounce(w, e)) e.log.bump = (e.log.bump || 0) + 1;
+  if (!FOE.bold) {
+    push(e.p, e.v, dt);
+    push(e.v, e.a, dt);
+    if (bounce(w, e)) e.log.bump = (e.log.bump || 0) + 1;
+  }
   // shaken off for good
   const quiet = w.time - Math.max(e.seen, e.heardAt, e.born);
   if ((e.R > FOE.far && quiet > 60) || quiet > FOE.cold) {

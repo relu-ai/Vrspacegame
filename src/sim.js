@@ -199,23 +199,91 @@ function ray(w, a, u, max, loose = w.loose || []) {
 // `on: false` switches every G effect off: no narrowing vision, muffled hearing or heavy controls
 const GEE = { on: false, lag: 2, base: 7, limit: 1.2, drain: 2.2, back: 0.7, hold: 0.1, fade: 3.2 };
 const glow = (o, jet, dt) => {
-    const l = Math.min(1, Math.max(L3(o.a) / K.sa, (jet || 0) * 0));
+    const l = Math.min(1, Math.max(L3(o.a) / (o.full || K.sa), (jet || 0) * 0));
     o.glow = o.glow || 0;
     o.glow += (l - o.glow) * (1 - Math.exp(-dt / (l > o.glow ? 5 : 7)));
     o.sig = Math.max(l, o.glow * 0.25);
   },
   seenFrom = (sig) => K.eye + (1150 * (Math.exp(3 * Math.min(1, sig)) - 1)) / 19.09;
-// ---------- the helm, the same for everyone: nose swings to the aim, engine pushes along the nose
+// ---------- hulls. Each ship is a solid box with mass, and everything below follows from these numbers.
+// size: length, width, height. main, side, back: acceleration along the nose, sideways and in reverse.
+// turn: angular acceleration from its thrusters. spin: fastest it will let itself rotate. (units and sim seconds)
+const HULLS = {
+  you: { size: [0.82, 0.34, 0.2], turn: 1.6, spin: 2.2 },
+  hunter: { size: [7.9, 2.6, 2], main: 0.3, side: 0.1, back: 0.14, turn: 0.03, spin: 0.13, spool: 1.4, top: 10 },
+};
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+// Rotation as a rigid body. Thrusters speed the turn up, and have to fire the other way in time to stop it on target.
+// With no goal it just steadies itself and holds whatever heading it has.
+function spin(o, goal, h, turn, cap) {
+  const om = (o.om ??= [0, 0, 0]),
+    n = o.nose;
+  let up = o.up ?? [0, 1, 0];
+  let want = [0, 0, 0];
+  if (goal) {
+    const g = Math.acos(Math.max(-1, Math.min(1, dot3(n, goal))));
+    if (g > 1e-4) {
+      let x = g > 3.1 ? up : cross(n, goal);
+      x = mul(x, 1 / (L3(x) || 1));
+      want = mul(x, Math.min(cap, 0.85 * Math.sqrt(2 * turn * g), g * 4));
+    }
+  }
+  const d = sub(want, om),
+    l = L3(d),
+    f = Math.min(1, (turn * h) / (l || 1));
+  push(om, d, f);
+  o.al = mul(d, l > 1e-6 ? (f * l) / h / turn / l : 0); // which way the thrusters are pushing, 0 to 1
+  let m = mad(n, cross(om, n), h);
+  o.nose = m = mul(m, 1 / L3(m));
+  up = mad(up, cross(om, up), h);
+  up = mad(up, m, -dot3(up, m));
+  o.up = L3(up) > 0.05 ? mul(up, 1 / L3(up)) : Math.abs(m[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+}
+// Hull against rock: a knock off-centre turns the ship as well as stopping it
+function collide(w, o, H) {
+  const [L, W] = H.size,
+    half = (L - W) / 2,
+    inv = 12 / (L * L + W * W);
+  let hit = 0;
+  for (const k of near(w, o.p, 1, o)) {
+    const t = Math.max(-half, Math.min(half, dot3(sub(k.p, o.p), o.nose))),
+      c = mad(o.p, o.nose, t),
+      d = sub(c, k.p),
+      D = L3(d) || 1e-6,
+      lim = k.r * 1.04 + W / 2;
+    if (D >= lim) continue;
+    const n = mul(d, 1 / D);
+    push(o.p, n, lim - D);
+    const q = sub(mad(c, n, -W / 2), o.p),
+      vc = sub(mad(o.v, cross(o.om ?? [0, 0, 0], q), 1), k.v || [0, 0, 0]),
+      vn = dot3(vc, n);
+    if (vn >= 0) continue;
+    const x = cross(q, n),
+      j = (-1.2 * vn) / (1 + dot3(x, x) * inv);
+    push(o.v, n, j);
+    push((o.om ??= [0, 0, 0]), x, j * inv);
+    const q2 = L3(o.om);
+    if (q2 > 0.22) o.om = mul(o.om, 0.22 / q2);
+    if (k.v) push(k.v, n, -Math.min(4, (j * 40) / k.r ** 3));
+    hit = Math.max(hit, -vn);
+  }
+  return hit;
+}
+// ---------- the helm: nose swings to the aim, engine pushes along the nose
 const burn = (t) => (t < 0.85 ? (t / 0.85) * K.safe : K.safe + ((t - 0.85) / 0.15) * (K.sa - K.safe));
 function helm(o, h, aim, thr, stop, mix, strain = 0, out = false) {
   const load = L3(o.a) / G / GAIN,
     ang = Math.acos(Math.max(-1, Math.min(1, dot3(o.nose, aim)))),
-    max = (h * 2.6) / (1 + Math.max(0, load - 4) * 0.15 + strain);
-  if (ang > 1e-4 && !out) {
-    const f = Math.min(1, Math.max(h * 4.5 * ang, 0) / ang, max / ang);
-    let n = mad(o.nose, sub(aim, o.nose), f);
-    if (ang > 3) n = mad(n, Math.abs(o.nose[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], 0.05);
-    o.nose = mul(n, 1 / L3(n));
+    H = HULLS.you;
+  if (!out) {
+    spin(o, aim, h, H.turn / (1 + strain), H.spin);
+    // the pilot slowly rolls back to level
+    const u = mad([0, 1, 0], o.nose, -o.nose[1]),
+      l = L3(u);
+    if (l > 0.3) {
+      const q = mad(o.up, mul(u, 1 / l), 0.35 * h);
+      o.up = mul(q, 1 / (L3(q) || 1));
+    }
   }
   const want = out ? 0 : burn(thr) * Math.max(0, Math.cos(Math.min(1.57, ang))),
     now = L3(o.a);
@@ -592,7 +660,7 @@ function revive(w) {
   }
   s.v = [0, 0, 0];
   s.a = [0, 0, 0];
-  s.pv = s.used = s.load = null;
+  s.pv = s.used = s.load = s.om = s.up = null;
   w.debt = w.shock = 0;
   w.clouds = [];
   w.wave = null;
@@ -874,6 +942,9 @@ function fly(v, nose, thr, m, dt) {
 }
 
 export {
+  HULLS,
+  spin,
+  collide,
   tgo,
   GAIN,
   MODES,

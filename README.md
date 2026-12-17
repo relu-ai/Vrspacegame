@@ -43,9 +43,11 @@ Drag from the ship to fly, drag space to turn, scroll or pinch to zoom, `G` to s
 
 ## The rules of the world
 
-The hunter flies with the same helm code as you, and and has no more thrust than you do.
+The hunter is a much bigger and heavier ship than yours, with weaker engines for its size.
 
 **Flight.** Ships keep their momentum, with a little help turning while under thrust. G effects are switched off. Set `GEE.on` in `src/sim.js` to bring them back.
+
+**Ships are heavy objects.** Each hull is a solid box with a size, a main engine and small thrusters at each end (`HULLS` in `src/sim.js`). The thrusters start a turn and have to fire the other way to stop it. Hitting a rock off-centre knocks a ship into a turn. The hunter is about 2 km long: it needs 4 seconds to turn 90 degrees and 8 to flip right round. Where it points and where it goes are separate, so it slides on its side thrusters while it searches and shoots, and only swings round to light its main engine when it has to chase. Yours is 200 m long and turns right round in under a second.
 
 **Being seen**
 

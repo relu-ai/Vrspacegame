@@ -28,6 +28,7 @@ import {
   seenFrom,
   burst,
   fill,
+  HULLS,
 } from './sim.js';
 import { arrive, hunt, FOE } from './enemy.js';
 const TAU = Math.PI * 2,
@@ -67,8 +68,8 @@ scene.add(pit);
 pit.add(tank);
 tank.position.copy(SHIP);
 let zoom = 0.0155;
-const MYSIZE = [0.82, 0.34, 0.2]; // your ship: length, width and height in world units, about 200 m long
-const FOESIZE = 0.6; // the hunter's one true size, about 13 units long: a fair-sized rock
+const MYSIZE = HULLS.you.size, // length, width and height in world units: about 200 m long
+  FOESIZE = HULLS.hunter.size; // about 2 km long
 tank.scale.setScalar(zoom); // metres per km
 const centre = new T.Vector3();
 // ---------- shaders
@@ -767,61 +768,8 @@ white.visible = false;
 white.frustumCulled = false;
 cam.add(white);
 const foeM = (() => {
-  const P = [],
-    E = [],
-    rb = [
-      [12, 0.05],
-      [8, 1.3],
-      [1, 2],
-      [-5.6, 2.1],
-      [-6, 3.2],
-      [-8, 3],
-      [-8, 1.8],
-      [-10, 2.5],
-    ],
-    N = 8,
-    pt = (i, j) => {
-      const g = ((j + 0.5) / N) * TAU,
-        [x, q] = rb[i];
-      return [x, Math.cos(g) * q, Math.sin(g) * q];
-    };
-  for (let i = 1; i < rb.length; i++)
-    for (let j = 0; j < N; j++) {
-      const a = pt(i - 1, j),
-        b = pt(i - 1, j + 1),
-        c = pt(i, j + 1),
-        d = pt(i, j);
-      P.push(...a, ...d, ...c, ...a, ...c, ...b);
-      E.push(...c, ...d);
-      if (j % 2 === 0) E.push(...a, ...d);
-    }
-  for (let j = 0; j < N; j++) P.push(-9.4, 0, 0, ...pt(7, j + 1), ...pt(7, j));
-  for (const g of [0, TAU / 3, (2 * TAU) / 3]) {
-    const y = Math.cos(g),
-      z = Math.sin(g),
-      y2 = -z * 0.16,
-      z2 = y * 0.16,
-      f = [
-        [-1, 1.8],
-        [-5.5, 5.2],
-        [-8.5, 5.2],
-        [-7, 1.8],
-      ].map(([x, q]) => [
-        [x, y * q + y2, z * q + z2],
-        [x, y * q - y2, z * q - z2],
-      ]);
-    for (const s of [0, 1]) P.push(...f[0][s], ...f[1][s], ...f[2][s], ...f[0][s], ...f[2][s], ...f[3][s]);
-    for (let i = 0; i < 4; i++) {
-      const A = f[i],
-        B = f[(i + 1) % 4];
-      P.push(...A[0], ...B[0], ...B[1], ...A[0], ...B[1], ...A[1]);
-      E.push(...A[0], ...B[0]);
-    }
-  }
-  const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
-  const e = new T.BufferGeometry();
-  e.setAttribute('position', new T.Float32BufferAttribute(E, 3));
+  const g = new T.BoxGeometry(...FOESIZE),
+    e = new T.EdgesGeometry(g);
   const U = {
       uNuke: RU.uNuke,
       uA: { value: 1 },
@@ -838,7 +786,7 @@ const foeM = (() => {
         vertexShader:
           'varying vec3 wp,lp;void main(){lp=position;vec4 w=modelMatrix*vec4(position,1.);wp=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
         fragmentShader:
-          'uniform vec4 uNuke;uniform float uA,uS,uL;uniform vec3 uT,uD;varying vec3 wp,lp;void main(){if(uA<.99&&fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5)>uA)discard;vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cameraPosition-wp)<0.)n=-n;float panel=step(.06,fract(lp.x*.5))*step(.05,fract(atan(lp.z,lp.y)*1.2732)),tone=.82+.18*step(.5,fract(sin(dot(floor(vec2(lp.x*.5,atan(lp.z,lp.y)*1.2732)),vec2(41.,17.)))*97.));vec3 b=mix(vec3(.05,.045,.055),vec3(.36,.33,.36)*tone,panel);if(lp.x<-6.&&lp.x>-8.)b=mix(b,vec3(.34,.09,.07),.6);if(lp.x>8.)b=vec3(.3,.1,.08);float l=.3+.75*max(0.,dot(n,normalize(vec3(.35,.8,.45))))+.25*max(0.,dot(n,normalize(vec3(-.6,-.2,.5))));vec3 c=b*l*(.4+.4*uL);if(uNuke.w>.004){vec3 q=uNuke.xyz-wp;float d=length(q);c+=vec3(1.,.96,.9)*uNuke.w*max(0.,dot(n,q/d))/(1.+d*d*2.2);}if(uS<6.){float x=dot(lp,uD)/12.*.5+.5,e=uS/.75-x*1.15,ln=fract(x*16.);float L=exp(-abs(e)*16.),tail=e>0.?exp(-uS*2.2):0.;c=mix(c,c*.35,tail*.8);c+=mix(uT,vec3(1.),.55)*L*1.4+uT*tail*(.16+1.05*smoothstep(.5,.7,ln)*(1.-smoothstep(.85,1.,ln)));}gl_FragColor=vec4(c,1.);}',
+          'uniform vec4 uNuke;uniform float uA,uS,uL;uniform vec3 uT,uD;varying vec3 wp,lp;void main(){if(uA<.99&&fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5)>uA)discard;vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cameraPosition-wp)<0.)n=-n;vec3 b=vec3(.3,.29,.31);if(lp.x<-3.93)b*=.45;float l=.3+.75*max(0.,dot(n,normalize(vec3(.35,.8,.45))))+.25*max(0.,dot(n,normalize(vec3(-.6,-.2,.5))));vec3 c=b*l*(.3+.3*uL);if(uNuke.w>.004){vec3 q=uNuke.xyz-wp;float d=length(q);c+=vec3(1.,.96,.9)*uNuke.w*max(0.,dot(n,q/d))/(1.+d*d*2.2);}if(uS<6.){float x=dot(lp,uD)/4.*.5+.5,e=uS/.75-x*1.15,ln=fract(x*16.);float L=exp(-abs(e)*16.),tail=e>0.?exp(-uS*2.2):0.;c=mix(c,c*.35,tail*.8);c+=mix(uT,vec3(1.),.55)*L*1.4+uT*tail*(.16+1.05*smoothstep(.5,.7,ln)*(1.-smoothstep(.85,1.,ln)));}gl_FragColor=vec4(c,1.);}',
       }),
     );
   const l = new T.LineSegments(e, new T.LineBasicMaterial({ color: 0xff7fb4, transparent: true, depthWrite: false }));
@@ -1196,22 +1144,8 @@ let fire = true,
   foeLit = 0,
   lock = null;
 function follow2(e) {
-  const age = foeFix ? w.time - foeFix.t : 1e9,
-    held = !(w.out > 0) && (age < 33 || clock - nearAt < 0.3),
-    h = lock ? w.time - lock.t : 0;
-  if (lock) {
-    push(lock.p, lock.v, h);
-    lock.t = w.time;
-  }
-  if (!held) return;
-  if (!lock || clock - lock.at > 9 || L3(sub(lock.p, e.p)) > 60) lock = { p: [...e.p], v: [...e.v], n: [...e.nose], t: w.time };
-  const f = 1 - Math.exp(-h * 1.6);
-  lock.p = mad(lock.p, sub(e.p, lock.p), f);
-  lock.v = mad(lock.v, sub(e.v, lock.v), f);
-  const n = mad(lock.n, sub(e.nose, lock.n), f * 0.8);
-  lock.n = mul(n, 1 / (L3(n) || 1));
-  lock.a = L3(e.a);
-  lock.at = clock;
+  if (w.out > 0 || clock - nearAt > 0.3) return;
+  lock = { p: [...e.p], v: [...e.v], n: [...e.nose], up: [...(e.up ?? [0, 1, 0])], t: w.time, at: clock };
 }
 const tq = new T.Quaternion(),
   ta = new T.Vector3();
@@ -1317,7 +1251,6 @@ function scan(dt) {
       if (D < K.heard && w.time > 1 && front - D < 45) {
         foeFix = { t: w.time, at: clock };
         echo = { p: [...e.p], v: [...e.v], n: [...e.nose], t: clock, w: w.time, mine: true };
-        if (!e.open) lock = { p: [...e.p], v: [...e.v], n: [...e.nose], t: w.time, at: clock };
         if (au && !(w.out > 0)) {
           au.tinks = (au.tinks || 0) + 1;
           tone(2300, 0.05, 0.1, au.vol, 'sine', 1900);
@@ -1759,6 +1692,34 @@ function chevrons(d, r, st, n, c, eye) {
     ink.add(t, mad(b, s, -0.009 * k), c, 1, 1.6);
   }
 }
+// puffs from the small thrusters at each end of a hull, on whichever faces are pushing just now
+function jets(o, at, [L, W, H], slide, c, al) {
+  const n = o.nose,
+    A = unit3(cross3(n, o.up ?? [0, 1, 0])),
+    B = cross3(n, A);
+  for (const e of [1, -1]) {
+    const f = cross3(o.al ?? [0, 0, 0], mul(n, e)),
+      x = slide ? mad(f, slide, 1) : f;
+    for (const [d, half] of [
+      [A, W / 2],
+      [B, H / 2],
+    ]) {
+      const k = dot3(x, d);
+      if (Math.abs(k) < 0.12) continue;
+      const out = k > 0 ? -1 : 1,
+        m = Math.min(1, Math.abs(k)) * (0.8 + 0.4 * Math.random()),
+        p = mad(mad(at, n, e * L * 0.42), d, out * half);
+      for (const g of [-0.12, 0, 0.12])
+        ink.add(
+          mad(p, n, g * W),
+          mad(mad(p, d, out * (0.25 + 0.75 * m) * L * 0.34), n, g * 3.5 * W * m),
+          c,
+          al * (0.35 + 0.65 * m) * (g ? 0.55 : 1),
+          g ? 1.4 : 2.2,
+        );
+    }
+  }
+}
 function draw() {
   const { s, t } = w,
     live = t.state === 'live' && !w.over,
@@ -1862,29 +1823,12 @@ function draw() {
     if (al > 0) {
       const o = rel(lock.p),
         n = lock.n,
-        A = unit3(cross3(n, Math.abs(n[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0])),
-        B = cross3(n, A),
-        z = FOESIZE,
-        gone = front - L3(o);
+        A = unit3(cross3(n, lock.up)),
+        B = cross3(n, A);
       foeM.m.visible = true;
-      foeM.m.matrix.set(
-        n[0] * z,
-        A[0] * z,
-        B[0] * z,
-        o[0],
-        n[1] * z,
-        A[1] * z,
-        B[1] * z,
-        o[1],
-        n[2] * z,
-        A[2] * z,
-        B[2] * z,
-        o[2],
-        0,
-        0,
-        0,
-        1,
-      );
+      // prettier-ignore
+      foeM.m.matrix.set(n[0], A[0], B[0], o[0], n[1], A[1], B[1], o[1], n[2], A[2], B[2], o[2], 0, 0, 0, 1);
+      if (w.foe && clock - lock.at < 0.1 && L3(o) < 360) jets(w.foe, o, FOESIZE, w.foe.slide, [1, 0.86, 0.68], 0.9);
       foeM.m.matrixWorldNeedsUpdate = true;
       foeM.U.uA.value = al * (1 - Math.min(1, Math.max(0, (L3(o) - 410) / 60)));
       {
@@ -1895,7 +1839,7 @@ function draw() {
         else foeM.U.uT.value.set(1, 0.55, 0.14);
         const d = unit3(o);
         foeM.U.uD.value.set(dot3(d, n), dot3(d, A), dot3(d, B));
-        foeM.l.material.opacity = Math.min(1, 0.75 + h) * al * foeLit;
+        foeM.l.material.opacity = 0.75 * Math.min(1, 0.75 + h) * al * foeLit;
         foeM.l.visible = foeLit > 0;
         foeM.l.material.color.setRGB(0.9, 0.8, 0.66);
       }
@@ -1911,7 +1855,7 @@ function draw() {
         n = Math.min(1, e.sig * 1.5),
         dd = Math.min(RAD * 0.9, D * zoom),
         nn = lock && clock - lock.at < 0.3 ? lock.n : e.nose,
-        back = mad(o, nn, -9 * FOESIZE);
+        back = mad(o, nn, -0.5 * FOESIZE[0]);
       flare.visible = true;
       flare.position
         .copy(V(unit3(back)))
@@ -1994,7 +1938,8 @@ function draw() {
   }
   // ship
   const cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  let A = cr(nose, Math.abs(nose[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]);
+  let A = cr(nose, s.up ?? [0, 1, 0]);
+  if (L3(A) < 0.1) A = cr(nose, Math.abs(nose[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]);
   A = mul(A, 1 / L3(A));
   const B = cr(nose, A),
     sa = w.over ? 0.35 : 1,
@@ -2027,6 +1972,7 @@ function draw() {
       bloom.material.opacity = Math.min(1, 0.25 + glowing);
     }
   }
+  if (!w.over) jets({ ...s, nose }, [0, 0, 0], MYSIZE, null, PALE, 0.8);
   // braking: two short jets off the front corners
   if (!w.over && stop)
     for (const m of [0.5, -0.5]) {
