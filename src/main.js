@@ -39,13 +39,12 @@ const TAU = Math.PI * 2,
         a = i * 2.39996;
       return [Math.cos(a) * r, y, Math.sin(a) * r];
     });
-// Rocks are grey. Everything else is orange except the torpedo alert (RED) and the hunter (FOEC)
+// Rocks are grey. Everything else is orange except the torpedo alert and the hunter's beam (RED)
 const INK = [1, 0.6, 0.16],
   DIM = [0.72, 0.36, 0.08],
   PALE = [0.95, 0.5, 0.12],
   WARN = [1, 0.86, 0.58],
-  RED = [1, 0.13, 0.1],
-  FOEC = [1, 0.15, 0.1];
+  RED = [1, 0.13, 0.1];
 // ---------- scene
 const ren = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 ren.setClearColor(0x05040b);
@@ -58,7 +57,7 @@ const scene = new T.Scene(),
   cam = new T.PerspectiveCamera(62, 1, 0.02, 60);
 scene.add(cam);
 const SHIP = new T.Vector3(0, -0.12, -0.68),
-  RAD = 5.2,
+  RAD = 7.4,
   RING = 0.12,
   EX = 1.6,
   FULL = RING / Math.pow(0.4, 1 / EX); // metres: display centre and size, 4 g ring, 10 g pull
@@ -322,8 +321,8 @@ const RU = {
     uOld: { value: 0 },
     uLit: { value: 0 },
   },
-  INST = `uniform vec4 uFoe;varying vec3 tp;varying float fgone;uniform sampler2D uSeen;uniform float uFront,uCycle,uLit,uOld;varying float lum;float lamp(float d,float k){float L=d<uFront?k:uOld;return mix(mix(.2,.12,smoothstep(15.,170.,d)),1.5,L);}attribute float f;attribute vec3 iP;attribute vec4 iQ;attribute vec4 iK;varying vec3 wp;varying float d,vis,hot,far;
- vec3 place(){vec3 v=position*iK.x;v+=2.*cross(iQ.xyz,cross(iQ.xyz,v)+iQ.w*v);vec3 p=v+iP;tp=p;d=length(p);lum=lamp(d,uLit);fgone=uFoe.w>0.?uFoe.w-distance(p,uFoe.xyz):-999.;float s=iK.y<0.?-iK.y:texelFetch(uSeen,ivec2(int(f+.5),int(iK.y+.5)),0).r;vis=s<uCycle-.5||(s<uCycle+.5&&d<uFront)?1.:0.;hot=iK.z;far=(1.-smoothstep(230.,330.,d))*mix(.13,1.,exp(-max(0.,d-45.)/75.));wp=(modelMatrix*vec4(p,1.)).xyz;return wp;}`;
+  INST = `uniform vec4 uFoe;varying vec3 tp;varying float fgone;uniform sampler2D uSeen;uniform float uFront,uCycle,uLit,uOld;varying float lum;float lamp(float d,float k){float L=d<uFront?k:uOld;return mix(mix(.24,.17,smoothstep(15.,250.,d)),1.5,L);}attribute float f;attribute vec3 iP;attribute vec4 iQ;attribute vec4 iK;varying vec3 wp;varying float d,vis,hot,far;
+ vec3 place(){vec3 v=position*iK.x;v+=2.*cross(iQ.xyz,cross(iQ.xyz,v)+iQ.w*v);vec3 p=v+iP;tp=p;d=length(p);lum=lamp(d,uLit);fgone=uFoe.w>0.?uFoe.w-distance(p,uFoe.xyz):-999.;float s=iK.y<0.?-iK.y:texelFetch(uSeen,ivec2(int(f+.5),int(iK.y+.5)),0).r;vis=s<uCycle-.5||(s<uCycle+.5&&d<uFront)?1.:0.;hot=iK.z;far=(1.-smoothstep(360.,470.,d))*mix(.13,1.,exp(-max(0.,d-45.)/75.));wp=(modelMatrix*vec4(p,1.)).xyz;return wp;}`;
 // a closed dark hull, so you never see the inside or the far side
 const solid = new T.ShaderMaterial({
   uniforms: RU,
@@ -340,7 +339,7 @@ const solid = new T.ShaderMaterial({
     vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));float lit=step(0.,dot(n,uC-wp)),gone=uFront-d;vec3 c=mix(vec3(.024,.025,.027),vec3(.088,.091,.097),clamp(k,0.,1.)*vis)*(.42+1.15*lum);
     // the front: a hard bright edge, then contour lines trailing behind it
     float lead=exp(-abs(gone)*1.7),tail=gone>0.?exp(-gone/11.):0.,lines=smoothstep(.55,.75,fract(d*1.35))*(1.-smoothstep(.85,1.,fract(d*1.35)));c+=lit*(vec3(1.,.78,.45)*lead*.9+vec3(.9,.42,.08)*tail*(.16+.75*lines));
-    if(fgone>-4.&&fgone<70.){float d2=uFoeD(fgone),L2=exp(-abs(fgone)*1.2),T2=fgone>0.?exp(-fgone/12.):0.;c+=vec3(1.,.15,.1)*L2*.95+vec3(.8,.07,.05)*T2*(.2+.8*d2);}
+    if(fgone>-4.&&fgone<70.){float d2=uFoeD(fgone),L2=exp(-abs(fgone)*1.2),T2=fgone>0.?exp(-fgone/12.):0.;c+=vec3(1.,.5,.14)*L2*.95+vec3(.9,.36,.06)*T2*(.2+.8*d2);}
     // its searchlight where it lands on rock, shadowed by whatever stands in front
     if(uBeam.w>0.){vec3 q=tp-uBeam.xyz;float m=length(q);q/=m;float a=acos(clamp(dot(q,uBeamD.xyz),-1.,1.))/uBeamD.w;if(a<1.&&m<uBeam.w){float on=1.;for(int i=0;i<8;i++){vec4 o=uOcc[i];vec3 e=o.xyz-uBeam.xyz;float t=dot(e,q);if(o.w>0.&&t>0.&&t<m&&distance(tp,o.xyz)>o.w*1.35&&length(e-q*t)<o.w*.97)on=0.;}
       vec3 l=normalize((modelMatrixF*vec4(uBeam.xyz,1.)).xyz-wp),nn=dot(n,cameraPosition-wp)<0.?-n:n;float g=max(0.,dot(nn,l));c+=on*smoothstep(0.,.12,g)*vec3(1.,.13,.08)*(.28+.5*g+.75*smoothstep(.82,.97,a))*(1.-.5*m/uBeam.w);}}
@@ -354,7 +353,7 @@ const wire = new T.ShaderMaterial({
   blending: T.AdditiveBlending,
   vertexShader:
     INST +
-    'uniform float uDim;attribute vec3 c;attribute float edg;varying vec4 col;void main(){vec3 w=place();float gone=uFront-d,flare=gone>0.?exp(-gone/12.):0.,bare=(1.-vis)*edg*((iK.w<.5||d<uFront)?1.:0.);vec3 k=mix(c,vec3(1.,.6,.22)*length(c),min(hot,1.)*.8);col=vec4(k*(lum+hot*.4)*mix(vec3(1.),vec3(1.12,.93,.7),smoothstep(.35,1.,lum))+(vec3(1.,.55,.14)*.6+c)*flare*1.1+vec3(1.,.15,.1)*(fgone>0.?exp(-fgone/13.):0.)*1.2,max(vis,bare*.3)*far*(1.-smoothstep(112.,146.,d))*smoothstep(.22,.5,length(w-cameraPosition)));gl_Position=vis+bare>0.?projectionMatrix*viewMatrix*vec4(w,1.):vec4(2.,2.,2.,1.);}',
+    'uniform float uDim;attribute vec3 c;attribute float edg;varying vec4 col;void main(){vec3 w=place();float gone=uFront-d,flare=gone>0.?exp(-gone/12.):0.,bare=(1.-vis)*edg*((iK.w<.5||d<uFront)?1.:0.);vec3 k=mix(c,vec3(1.,.6,.22)*length(c),min(hot,1.)*.8);col=vec4(k*(lum+hot*.4)*mix(vec3(1.),vec3(1.12,.93,.7),smoothstep(.35,1.,lum))+(vec3(1.,.55,.14)*.6+c)*flare*1.1+vec3(1.,.5,.14)*(fgone>0.?exp(-fgone/13.):0.)*1.2,max(vis,bare*.3)*far*(1.-smoothstep(112.,146.,d))*smoothstep(.22,.5,length(w-cameraPosition)));gl_Position=vis+bare>0.?projectionMatrix*viewMatrix*vec4(w,1.):vec4(2.,2.,2.,1.);}',
   fragmentShader: FADE + 'varying vec4 col;varying vec3 wp;void main(){gl_FragColor=vec4(col.rgb,col.a*edge(wp));}',
 });
 // outline: an edge counts when one side of it faces you and the other does not. Worked out from between the eyes, so both see the same line
@@ -365,7 +364,7 @@ const outline = new T.ShaderMaterial({
   blending: T.AdditiveBlending,
   vertexShader:
     INST +
-    'uniform float uDim;uniform vec3 uEye;attribute vec3 n1,n2;varying vec4 col;vec3 spin(vec3 v){return v+2.*cross(iQ.xyz,cross(iQ.xyz,v)+iQ.w*v);}void main(){vec3 w=place(),e=spin(position*iK.x)+iP-uEye;float on=dot(spin(n1),e)*dot(spin(n2),e)<0.&&(iK.w<.5||d<uFront)?1.:0.,gone=uFront-d,flare=gone>0.?exp(-gone/16.):0.;vec3 k=mix(vec3(.46,.48,.52),vec3(1.,.6,.22),min(hot,1.)*.8);col=vec4(k*(lum+hot*.4)+vec3(1.,.6,.2)*flare*1.6+vec3(1.,.15,.1)*(fgone>0.?exp(-fgone/17.):0.)*1.9,on*(1.-smoothstep(250.,330.,d))*mix(.3,.8,exp(-max(0.,d-120.)/90.))*smoothstep(112.,146.,d));gl_Position=on>0.?projectionMatrix*viewMatrix*vec4(w,1.):vec4(2.,2.,2.,1.);}',
+    'uniform float uDim;uniform vec3 uEye;attribute vec3 n1,n2;varying vec4 col;vec3 spin(vec3 v){return v+2.*cross(iQ.xyz,cross(iQ.xyz,v)+iQ.w*v);}void main(){vec3 w=place(),e=spin(position*iK.x)+iP-uEye;float on=dot(spin(n1),e)*dot(spin(n2),e)<0.&&(iK.w<.5||d<uFront)?1.:0.,gone=uFront-d,flare=gone>0.?exp(-gone/16.):0.;vec3 k=mix(vec3(.46,.48,.52),vec3(1.,.6,.22),min(hot,1.)*.8);col=vec4(k*(lum+hot*.4)+vec3(1.,.6,.2)*flare*1.6+vec3(1.,.5,.14)*(fgone>0.?exp(-fgone/17.):0.)*1.9,on*(1.-smoothstep(370.,470.,d))*mix(.3,.8,exp(-max(0.,d-120.)/90.))*smoothstep(112.,146.,d));gl_Position=on>0.?projectionMatrix*viewMatrix*vec4(w,1.):vec4(2.,2.,2.,1.);}',
   fragmentShader: FADE + 'varying vec4 col;varying vec3 wp;void main(){gl_FragColor=vec4(col.rgb,col.a*edge(wp));}',
 });
 function Batch(geo, mat, cap, count, order) {
@@ -426,7 +425,7 @@ for (const s of shapes) {
     [3600, 50],
     [520, 60],
   ].map(([n, cap]) => Batch(s.L, wire, cap, Math.min(s.total, s.folds + 2 * n), 1));
-  s.lod.push(Batch(s.far, solid, 260, 0, 0), Batch(s.rim, outline, 300, 0, 1));
+  s.lod.push(Batch(s.far, solid, 420, 0, 0), Batch(s.rim, outline, 440, 0, 1));
 }
 // the hunter's searchlight: a thin cone of light, each ray cut short by the first rock it meets
 const lamp = (() => {
@@ -474,17 +473,25 @@ const lamp = (() => {
   };
   const fan = mk(I, false, T.Mesh),
     rim = mk(J, true, T.LineSegments);
-  let half = FOE.half;
+  const half = FOE.half;
   return {
     fan,
     U: Un,
     draw(e, dt) {
       const rel = (p) => sub(p, w.s.p);
       const on = !!e && !w.over && !!e.light && L3(rel(e.p)) < 900;
-      fan.visible = rim.visible = on;
+      fan.visible = rim.visible = on && !e.lock;
       RU.uBeam.value.w = 0;
       if (!on) return;
-      half += ((e.lock ? 0.004 : FOE.half) - half) * (1 - Math.exp(-dt * 14));
+      // it has you: the cone goes, and a single ray runs from it to you, or to the rock you just put in the way
+      if (e.lock) {
+        const d = sub(w.s.p, e.p),
+          R = L3(d) || 1,
+          u = mul(d, 1 / R),
+          a = rel(e.p);
+        ink.add(a, mad(a, u, ray(w, e.p, u, R)), RED, 1, 2.4);
+        return;
+      }
       const n = e.look,
         o = rel(e.p),
         A = unit3(cross3(n, Math.abs(n[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0])),
@@ -501,17 +508,15 @@ const lamp = (() => {
       for (let i = 0; i < N; i++) {
         const a = (i / N) * Math.PI * 2,
           u = unit3(mad(mad(n, A, Math.cos(a) * Math.tan(half)), B, Math.sin(a) * Math.tan(half))),
-          m = ray(w, e.p, u, e.lock ? Math.min(e.R, FOE.sight * 1.3) : FOE.sight, loose);
+          m = ray(w, e.p, u, FOE.sight, loose);
         P.set(o, i * 6);
         P.set(mad(o, u, m), i * 6 + 3);
         U[i * 4] = 0;
         U[i * 4 + 2] = m;
       }
       at.needsUpdate = au2.needsUpdate = true;
-      const K2 = e.lock ? 1 : Math.min(1, e.spot);
-      Un.uK.value += (K2 - Un.uK.value) * (1 - Math.exp(-dt * 12));
       Un.uT.value = (Un.uT.value + dt) % 1000;
-      Un.uA.value = e.lock ? 0.85 + 0.3 * Math.sign(Math.sin(clock * 55)) : 1;
+      Un.uA.value = 1;
       for (const k of w.rocks) if (lit(k)) near.push(k);
       near.sort((a, b) => L3(sub(a.p, e.p)) - L3(sub(b.p, e.p)));
       RU.uOcc.value.forEach((v, i) => (near[i] ? v.set(...rel(near[i].p), near[i].r) : v.set(0, 0, 0, 0)));
@@ -968,7 +973,7 @@ let w,
   mark = null,
   neutral = null;
 // ---------- lidar
-const RANGE = 330, // your scan
+const RANGE = 470, // your scan
   EYE = 144, // visual range: rocks are textured inside this, outlines beyond
   NEAR = 165,
   SWEEP = 2,
@@ -1113,6 +1118,7 @@ function flush() {
     const p = sub(k.p, s),
       D = L3(p);
     if (D - k.r > RANGE || (D - k.r) * zoom > RAD || (det < 0.75 && D > RANGE * (0.35 + 0.8 * det))) continue;
+    if (D > 250 && k.r < D * 0.0085) continue; // too small to make out
     const v = sub(p, e),
       m = L3(v);
     if (m > k.r * 2 && dot3(v, f) < m * 0.18 - k.r * 1.3) continue;
@@ -1198,6 +1204,7 @@ function tumble(h) {
 function watch() {
   close = [];
   for (const k of w.rocks) {
+    if (k.row < 0 && Math.abs(k.p[0] - w.s.p[0]) > NEAR + 15) continue;
     const D = L3(sub(k.p, w.s.p));
     if (D < NEAR + 15) close.push(k);
     else if (k.row >= 0 && D > NEAR + 30) undress(k);
@@ -1346,17 +1353,10 @@ function event(x) {
     }
     return;
   }
-  if (x === 'spotted') {
-    if (au) {
-      tone(420, 0.28, 0.3, au.vol, 'sawtooth', 1500);
-      tone(90, 0.4, 0.4, au.vol, 'square', 60);
-    }
-    buzz(0.9, 220);
-  }
-  if (x === 'paint') {
-    paintAt = 0;
-    return;
-  }
+  if (x === 'spotted') buzz(0.9, 220);
+  // caught moving as its pulse went over you
+  if (x === 'heard' && au) tone(210, 0.35, 0.35, au.vol, 'square', 95);
+  if (x === 'paint') return;
   if (x === 'armed') {
     const q = w.armT || t;
     if (L3(sub(q.p, w.s.p)) < 150) countdown(q.armed / 3.6);
@@ -1846,17 +1846,18 @@ function draw() {
         1,
       );
       foeM.m.matrixWorldNeedsUpdate = true;
-      foeM.U.uA.value = al * (1 - Math.min(1, Math.max(0, (L3(o) - 285) / 45)));
+      foeM.U.uA.value = al * (1 - Math.min(1, Math.max(0, (L3(o) - 410) / 60)));
       foeM.U.uL.value = foeLit;
       {
         const a = echo ? clock - echo.t : 9,
           h = Math.max(0, 1 - a / 4);
         foeM.U.uS.value = a;
         if (echo?.mine) foeM.U.uT.value.set(1, 0.55, 0.14);
-        else foeM.U.uT.value.set(1, 0.15, 0.1);
+        else foeM.U.uT.value.set(1, 0.55, 0.14);
         const d = unit3(o);
         foeM.U.uD.value.set(dot3(d, n), dot3(d, A), dot3(d, B));
-        foeM.l.material.opacity = Math.min(1, 0.75 + h) * al * (0.16 + 0.84 * foeLit);
+        foeM.l.material.opacity = Math.min(1, 0.75 + h) * al * foeLit;
+        foeM.l.visible = foeLit > 0;
         if (echo?.mine) foeM.l.material.color.setRGB(1, 0.2 + 0.4 * h, 0.14 + 0.1 * h);
         else foeM.l.material.color.setRGB(1, 0.2 + 0.3 * h, 0.14 + 0.3 * h);
       }
@@ -2233,6 +2234,20 @@ function sound() {
     o.start();
     return o;
   });
+  au.lockG = c.createGain();
+  au.lockG.gain.value = 0;
+  au.lockG.connect(vol);
+  au.lockOn = false;
+  au.lockO = [0.75, 0.2].map((v, i) => {
+    const o = c.createOscillator(),
+      q = c.createGain();
+    o.type = i ? 'sine' : 'triangle';
+    o.frequency.value = 980 * (i + 1);
+    q.gain.value = v;
+    o.connect(q).connect(au.lockG);
+    o.start();
+    return o;
+  });
   // the searchlight: a mains-like rasp, from where the hunter is
   const zp = c.createPanner(),
     zf = c.createBiquadFilter(),
@@ -2350,36 +2365,8 @@ function knock(n) {
   );
 }
 let knockAt = 0,
-  warned = null,
-  paintAt = 0;
-// held in its targeting beam: a hard, dry chatter from its direction that tightens until it fires
-function chatter(n) {
-  const c = au.c,
-    t = c.currentTime,
-    o = c.createOscillator(),
-    l = c.createBiquadFilter(),
-    g = c.createGain(),
-    p = c.createStereoPanner?.();
-  o.type = 'square';
-  o.frequency.value = n % 2 ? 930 : 740;
-  l.type = 'bandpass';
-  l.frequency.value = 1500;
-  l.Q.value = 0.9;
-  g.gain.setValueAtTime(0.2, t);
-  g.gain.setValueAtTime(0.2, t + 0.032);
-  g.gain.linearRampToValueAtTime(0, t + 0.042);
-  o.connect(l).connect(g);
-  if (p && w.spot?.u) {
-    vt.fromArray(w.spot.u).applyQuaternion(tank.quaternion);
-    p.pan.value = vt.x * 0.8;
-    g.connect(p).connect(au.vol);
-  } else g.connect(au.vol);
-  o.start(t);
-  o.stop(t + 0.05);
-  au.paints = (au.paints || 0) + 1;
-}
-let chat = 0,
-  tingle = 0;
+  warned = null;
+let tingle = 0;
 function ding(h) {
   const c = au?.c;
   const n = Math.min(1, h.n / 0.12);
@@ -2582,18 +2569,28 @@ function hear() {
     L.setPosition(p.x, p.y, p.z);
     L.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z);
   }
-  const pt = (!w.over && w.foe && w.spot?.paint) || 0;
-  if (pt && clock >= paintAt) {
-    paintAt = clock + Math.max(0.055, 0.15 - pt * 0.011);
-    chatter(chat++);
-    if (chat % 3 === 0) buzz(0.25, 25);
+  // missile lock: one hard, steady tone for as long as it has you
+  {
+    const on = !!w.foe?.lock && !w.over;
+    if (on !== au.lockOn) {
+      au.lockOn = on;
+      const t = au.c.currentTime;
+      au.lockG.gain.cancelScheduledValues(t);
+      au.lockG.gain.setTargetAtTime(on ? 0.2 : 0, t, on ? 0.008 : 0.05);
+      if (on)
+        for (const [i, o] of au.lockO.entries()) {
+          o.frequency.cancelScheduledValues(t);
+          o.frequency.setValueAtTime([620, 1240][i], t);
+          o.frequency.exponentialRampToValueAtTime([980, 1960][i], t + 0.09);
+        }
+    }
   }
   // its searchlight: a buzz that swells and climbs as the beam swings toward you, dulled when a rock is in the way
   {
     const e = w.foe,
       z = au.zap,
-      on = e && !w.over && e.light && e.R < FOE.sight * 1.4,
-      n = on ? (e.lock ? 1 : Math.pow(Math.max(0, 1 - e.off / 0.9), 2)) : 0,
+      on = e && !w.over && e.light && !e.lock && e.R < FOE.sight * 1.4,
+      n = on ? Math.pow(Math.max(0, 1 - e.off / 0.9), 2) : 0,
       c = on ? (e.open ? 1 : 0.45) : 0;
     set(z.g.gain, on ? (0.06 + 0.5 * n) * c * Math.min(1, 1.5 - e.R / (FOE.sight * 1.4)) : 0, 0.06);
     set(z.f.frequency, (e?.open ? 320 : 170) + (e?.open ? 1900 : 250) * n, 0.06);

@@ -23,7 +23,7 @@ const KM = 0.25,
     fuel: 80, // torpedo: burn time, then it goes off
   },
   CELL = 26,
-  REACH = 14;
+  REACH = 18;
 const len = (x, y, z) => Math.hypot(x, y, z),
   L3 = (v) => Math.hypot(v[0], v[1], v[2]),
   dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
@@ -196,7 +196,8 @@ function ray(w, a, u, max, loose = w.loose || []) {
 }
 // ---------- sensing, the same for everyone. Thrust is heat, and the glow takes a while to fade
 // The pilot: force held over `limit` drains a reserve at `drain`, it refills at `back`, and vision fades back over `fade`.
-const GEE = { lag: 2, base: 7, limit: 1.2, drain: 2.2, back: 0.7, hold: 0.1, fade: 3.2 };
+// `on: false` switches every G effect off: no narrowing vision, muffled hearing or heavy controls
+const GEE = { on: false, lag: 2, base: 7, limit: 1.2, drain: 2.2, back: 0.7, hold: 0.1, fade: 3.2 };
 const glow = (o, jet, dt) => {
     const l = Math.min(1, Math.max(L3(o.a) / K.sa, (jet || 0) * 0));
     o.glow = o.glow || 0;
@@ -662,11 +663,12 @@ function step(w, dt) {
     const x = Math.max(0, Math.min(1, (w.debt - GEE.hold) / (1 - GEE.hold)));
     const to = Math.max(w.shock, 0.84 * x * x * (3 - 2 * x));
     w.strain = to > w.strain ? to : w.strain + (to - w.strain) * (1 - Math.exp(-dt / GEE.fade));
-    if (w.strain < 0.003) w.strain = 0;
+    if (w.strain < 0.003 || !GEE.on) w.strain = 0;
   }
   // rocks knock you off and take your speed
   s.pv = null;
-  for (const k of w.rocks) {
+  for (const k of near(w, s.p, 1, s)) {
+    if (Math.abs(s.p[0] - k.p[0]) > k.r || Math.abs(s.p[1] - k.p[1]) > k.r) continue;
     const d = sub(s.p, k.p),
       D = L3(d);
     if (D >= k.r) continue;

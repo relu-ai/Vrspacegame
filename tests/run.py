@@ -70,9 +70,25 @@ def nuke_breaks_rocks_and_kills_up_close(h):
     assert killed
 
 
-def hunter_kills_a_sitting_duck_then_you_fly_again(h):
+def it_hears_you_only_if_you_move_as_its_pulse_passes(h):
+    h.wait(2000)
+    h.place_hunter(150)
+    h.js('window.N=G_.au.pulses||0;G_.w.foe.pinged=G_.w.time-100')
+    h.until('(G_.au.pulses||0)>N', 40)
+    h.wait(1500)
+    assert not h.js('G_.w.foe.log.heard'), 'heard a ship that was still'
+    h.button('right', 'trigger', 0.5)
+    h.wait(1500)
+    assert not h.js('G_.w.foe.log.heard'), 'heard between pulses'
+    h.js('G_.w.foe.pinged=G_.w.time-100')
+    h.until('G_.w.foe.log.heard>0', 40)
+    h.button('right', 'trigger', 0)
+
+
+def hunter_kills_a_noisy_ship_then_you_fly_again(h):
     h.wait(2000)
     h.place_hunter(130, quiet=False)
+    h.button('right', 'trigger', 0.25)
     h.until("G_.w.ts&&G_.w.ts.length>0", 180)
     h.until('(G_.au.counts||0)>0', 90)  # it commits, and you hear the countdown
     h.until("G_.w.over==='hit'", 120)
@@ -86,7 +102,8 @@ TESTS = [
     hunter_pulse_is_heard,
     searchlight_spots_in_the_open_but_not_through_rock,
     nuke_breaks_rocks_and_kills_up_close,
-    hunter_kills_a_sitting_duck_then_you_fly_again,
+    it_hears_you_only_if_you_move_as_its_pulse_passes,
+    hunter_kills_a_noisy_ship_then_you_fly_again,
 ]
 
 if __name__ == '__main__':
