@@ -119,6 +119,8 @@ tests/
 
 **Units.** One unit is 250 m. The simulation runs 3.6 times faster than real time, so the constants in `sim.js` are in simulation seconds.
 
+**Several hunters.** `w.foes` holds them all, each with its own senses, beliefs, searchlight, laser and torpedoes, and they tell each other nothing. `w.want` is how many there should be, and `arrive(w)` adds one. `w.foe` is only a shortcut to the one that matters most to you right now. Add `?hunters=3` to the address to try it (up to 6).
+
 **The state** is one plain object, `w`: your ship `w.s`, the hunter `w.foe`, torpedoes `w.ts`, rocks `w.rocks`, moving rocks `w.loose`, splinters `w.shrap` and blast haze `w.clouds`. Each step queues events in `w.ev`, which `main.js` turns into sound, light and vibration.
 
 **The asteroid field** is endless. Space is split into 6.5 km cells, and a hash decides whether each holds a rock, so the field is the same every time you pass. A rock always sits fully inside its own cell, which keeps line-of-sight checks cheap.

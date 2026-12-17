@@ -56,7 +56,7 @@ class Headset:
         """Puts the hunter in front of the view with a clear line. quiet: it neither fires nor pulses."""
         self.js(f"""(()=>{{const w=G_.w,q=G_.q,iq=[-q[0],-q[1],-q[2],q[3]],
           rot=(v,q)=>{{const c=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],t=c(q,v).map(x=>2*x),u=c(q,t);return v.map((x,i)=>x+q[3]*t[i]+u[i])}};
-          w.foeAt=null;for(let k=0;k<300;k++){{const y={yaw}+(Math.random()-.5)*k*.006,p={pitch}+(Math.random()-.5)*k*.004,
+          w.foeAt=null;w.foes=[];for(let k=0;k<300;k++){{const y={yaw}+(Math.random()-.5)*k*.006,p={pitch}+(Math.random()-.5)*k*.004,
           d=rot([Math.sin(y)*Math.cos(p),Math.sin(p),-Math.cos(y)*Math.cos(p)],iq),P=w.s.p.map((v,i)=>v+d[i]*{distance});
           if(G_.clear(w,w.s.p,P)){{const e=G_.arrive(w);e.p=P;e.v=[0,0,0];return}}}}}})()""")
         if quiet:

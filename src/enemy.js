@@ -35,7 +35,8 @@ const unit = (a) => {
 const FOE = {
   footsteps: false, // true: on patrol it only hears your engine as one of its pulses passes you, so you can move between them
   bold: true, // never hides or goes dark. Set false for the stealthy hunter
-  salvo: 2, // torpedoes allowed in the air at once
+  salvo: 2, // torpedoes each hunter may have in the air
+  gap: 25, // sim seconds between arrivals when there are several
   beat: 21, // sim seconds between its pulses on patrol, give or take a fifth
   wave: 64, // how fast a pulse travels
   window: 1.4, // sim seconds you have to hold still as it passes
@@ -65,7 +66,7 @@ function arrive(w, D = FOE.start + (w.rnd() - 0.5) * 70) {
     if (near(w, p, 1).every((k) => L3(sub(k.p, p)) > k.r + 6)) break;
   }
   // it knows nothing yet. It starts by patrolling where it arrives
-  return (w.foe = {
+  const e = {
     p,
     v: mul(any(r), 1.5),
     a: [0, 0, 0],
@@ -105,7 +106,9 @@ function arrive(w, D = FOE.start + (w.rnd() - 0.5) * 70) {
     wide: 1,
     lostAt: -1e9,
     heardAt: -1e9,
-  });
+  };
+  (w.foes ??= []).push(e);
+  return (w.foe = e);
 }
 // ---------- hearing: your pulses, and your engine if it is burning as one of its own pulses washes over you. How far your engine carries depends on how hard it burns. It gets a rough place, and how rough decides how widely it searches
 // `fix` runs from 0, no idea, to 1, knows exactly. Its mistake is one steady offset that shrinks, so the light closes in
@@ -226,8 +229,8 @@ function track(w, e, dt) {
 }
 function shaken(w, e) {
   const c = w.clouds?.at(-1);
-  if (!c || c.told) return;
-  c.told = true;
+  if (!c || e.told === c) return;
+  e.told = c;
   if (L3(sub(c.p, w.s.p)) > 75) return;
   e.q = Math.min(e.q, 0.2);
   e.lock = false;
@@ -293,8 +296,9 @@ function tail(w, e, dt, u, R) {
   shoot(w, e, u, R, 0.4, 14, FOE.bold ? FOE.hold : 4.5);
 }
 // before it fires it has to hold you in its targeting beam. You hear that. Break the line and it starts again
-const flying = (w) =>
-  (w.ts || []).filter((t) => t.state === 'live').length + (w.t.state === 'live' && !(w.ts || []).includes(w.t) ? 1 : 0);
+const flying = (w, e) =>
+  (w.ts || []).filter((t) => t.state === 'live' && t.by === e).length +
+  (w.t.state === 'live' && w.t.by === e && !(w.ts || []).includes(w.t) ? 1 : 0);
 function shoot(w, e, u, R, q, min, hold = 5.5) {
   const ok =
     w.time - e.seen < 1 &&
@@ -302,7 +306,7 @@ function shoot(w, e, u, R, q, min, hold = 5.5) {
     R > (FOE.bold ? 6 : min) &&
     R < 620 &&
     e.tubes > 0 &&
-    flying(w) < FOE.salvo &&
+    flying(w, e) < FOE.salvo &&
     w.time > e.cool &&
     !w.over &&
     e.open &&
@@ -330,7 +334,7 @@ function shoot(w, e, u, R, q, min, hold = 5.5) {
       R > 55 &&
       R < 340 &&
       e.tubes > 0 &&
-      flying(w) < FOE.salvo &&
+      flying(w, e) < FOE.salvo &&
       w.time > e.cool &&
       !w.over &&
       w.rnd() < e.dt / 16
@@ -426,7 +430,8 @@ function pilot(w, e, dt) {
   // look well ahead, because it cannot dodge late. Every so often choose the clearest way that is still roughly right
   if (!(w.time < e.planAt)) {
     e.planAt = w.time + 1.5;
-    const all = near(w, e.p, 4, e),
+    const others = (w.foes || []).filter((o) => o !== e).map((o) => ({ p: o.p, r: 9 })),
+      all = near(w, e.p, 4, e).concat(others),
       see = Math.min(105, 30 + Math.max(V, s0) * 16),
       free = (u) => {
         let best = see;
@@ -633,15 +638,20 @@ function decide(w, e, dt) {
   e.thr += (to - e.thr) * (1 - Math.exp(-dt / 0.8));
   if (e.thr < 0.03) e.thr = 0;
 }
+// Any number of hunters, each with its own senses, beliefs, light, laser and torpedoes. They tell each other nothing.
+// w.foes is all of them. w.want is how many there should be. w.foe is whichever matters most to you right now
 function hunt(w, dt) {
-  let e = w.foe;
-  if (!e) {
-    if (w.foeAt != null && w.time > w.foeAt) {
-      w.foeAt = null;
-      arrive(w);
-    }
-    return;
+  const A = (w.foes ??= []);
+  if (w.foeAt != null && w.time > w.foeAt) {
+    if (A.length < (w.want ?? 1)) arrive(w);
+    w.foeAt = A.length < (w.want ?? 1) ? w.time + FOE.gap : null;
   }
+  for (const e of [...A]) hunter(w, e, dt);
+  const rank = (e) => (e.lock ? -2000 : e.light ? -1000 + 300 * Math.min(1, e.off ?? 1) : 0) + (e.R ?? 1e3) * 0.5;
+  w.foe = w.foes.reduce((a, e) => (!a || rank(e) < rank(a) ? e : a), null);
+  w.spot = w.foe?.sign ?? null;
+}
+function hunter(w, e, dt) {
   track(w, e, dt);
   if (w.pulsed !== e.heard1) {
     e.heard1 = w.pulsed;
@@ -670,13 +680,13 @@ function hunt(w, dt) {
   if ((e.R > FOE.far && quiet > 60) || (quiet > FOE.cold && e.R > 480)) {
     e.gone += dt;
     if (e.gone > 20) {
-      w.foe = null;
+      w.foes = w.foes.filter((o) => o !== e);
       w.foeAt = w.time + 60;
       w.ev.push('lost');
     }
   } else e.gone = 0;
   // what you get of it, by the same rules
-  const c = (w.spot ??= { q: 0, seen: -1e9, heat: 0 });
+  const c = (e.sign ??= { q: 0, seen: -1e9, heat: 0 });
   c.paint = w.time - (e.beam ?? -9) < 0.3 ? Math.max(0.1, e.paint) : 0;
   c.see = e.open && !w.out && (e.R < seenFrom(e.sig) || (w.time - e.pinged < 4 && e.R < K.heard) || e.R < K.eye);
   c.q = c.see ? Math.min(1, c.q + dt / 30) : Math.max(0, c.q - dt / 60);

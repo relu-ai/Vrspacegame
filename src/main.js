@@ -431,7 +431,7 @@ for (const s of shapes) {
   s.lod.push(Batch(s.far, solid, 420, 0, 0), Batch(s.rim, outline, 440, 0, 1));
 }
 // the hunter's searchlight: a thin cone of light, each ray cut short by the first rock it meets
-const lamp = (() => {
+const Lamp = () => {
   const N = 48,
     P = new Float32Array((N + 1) * 3 * 3),
     U = new Float32Array((N + 1) * 3 * 2),
@@ -479,14 +479,15 @@ const lamp = (() => {
     one = mk([0, 1], true, T.LineSegments);
   const half = FOE.half;
   return {
-    fan,
-    U: Un,
-    draw(e, dt) {
+    hide() {
+      fan.visible = rim.visible = one.visible = false;
+    },
+    // `main`: the one whose light also falls on the rocks
+    draw(e, dt, main) {
       const rel = (p) => sub(p, w.s.p);
       const on = !!e && !w.over && !!e.light && L3(rel(e.p)) < 900;
       fan.visible = rim.visible = on && !e.lock;
       one.visible = on && !!e.lock;
-      RU.uBeam.value.w = 0;
       if (!on) return;
       // it has you: the cone goes, and a single ray runs from it to you, or to the rock you just put in the way
       if (e.lock) {
@@ -528,6 +529,7 @@ const lamp = (() => {
       at.needsUpdate = au2.needsUpdate = true;
       Un.uT.value = (Un.uT.value + dt) % 1000;
       Un.uA.value = 1;
+      if (!main) return;
       for (const k of w.rocks) if (lit(k)) near.push(k);
       near.sort((a, b) => L3(sub(a.p, e.p)) - L3(sub(b.p, e.p)));
       RU.uOcc.value.forEach((v, i) => (near[i] ? v.set(...rel(near[i].p), near[i].r) : v.set(0, 0, 0, 0)));
@@ -535,7 +537,7 @@ const lamp = (() => {
       RU.uBeamD.value.set(n[0], n[1], n[2], half);
     },
   };
-})();
+};
 const uPx = { value: 1 };
 function Dots(n, parent) {
   const p = new Float32Array(n * 3),
@@ -681,8 +683,8 @@ const heat = new T.Sprite(
   }),
 );
 pit.add(heat);
-const heats = [heat, new T.Sprite(heat.material.clone())];
-pit.add(heats[1]);
+const heats = [heat, ...Array.from({ length: 5 }, () => new T.Sprite(heat.material.clone()))];
+pit.add(...heats.slice(1));
 // your own engine: the same soft glow, in orange
 const bloom = (() => {
   const c = document.createElement('canvas');
@@ -767,7 +769,7 @@ white.renderOrder = 98;
 white.visible = false;
 white.frustumCulled = false;
 cam.add(white);
-const foeM = (() => {
+const Hull = () => {
   const g = new T.BoxGeometry(...FOESIZE),
     e = new T.EdgesGeometry(g);
   const U = {
@@ -796,7 +798,7 @@ const foeM = (() => {
   m.visible = false;
   tank.add(m);
   return { m, l, U };
-})();
+};
 // your ship: a plain solid block, long side forward
 const me = (() => {
   const g = new T.BoxGeometry(...MYSIZE),
@@ -822,11 +824,25 @@ const me = (() => {
   tank.add(m);
   return { m, l, U };
 })();
-const FAR = 3,
-  flare = new T.Sprite(heat.material.clone());
-flare.visible = false;
-flare.material.depthTest = true;
-pit.add(flare);
+const FAR = 3;
+// what is needed to draw one hunter. Made as they arrive and used again
+const crew = [],
+  Body = () => {
+    const flare = new T.Sprite(heat.material.clone());
+    flare.visible = false;
+    flare.material.depthTest = true;
+    pit.add(flare);
+    return { hull: Hull(), lamp: Lamp(), flare, e: null, rung: 0, at: -99, echo: -99 };
+  },
+  bodyOf = (e) => {
+    let b = crew.find((b) => b.e === e);
+    if (!b) {
+      b = crew.find((b) => !b.e);
+      if (!b) crew.push((b = Body()));
+      Object.assign(b, { e, rung: 0, at: -99, echo: -99 });
+    }
+    return b;
+  };
 // text
 const FONT = '"Share Tech Mono",ui-monospace,monospace',
   texts = new Map();
@@ -940,9 +956,6 @@ let w,
   boom = null,
   blast = null,
   downAt = 0,
-  foeFix = null,
-  foeRung = 0,
-  pulseAt = -9,
   toast = 0,
   danger = null,
   fixAt = 0,
@@ -1138,15 +1151,8 @@ const lightAt = (t) => Math.exp(-Math.max(0, t - sentPulse - 2.5) / 4);
 let fire = true,
   oldLight = 0,
   sentPulse = -99,
-  foePulse = null,
-  echo = null,
-  nearAt = -99,
-  foeLit = 0,
-  lock = null;
-function follow2(e) {
-  if (w.out > 0 || clock - nearAt > 0.3) return;
-  lock = { p: [...e.p], v: [...e.v], n: [...e.nose], up: [...(e.up ?? [0, 1, 0])], t: w.time, at: clock };
-}
+  pulses = [], // hunters' pulses on their way to you
+  marks = []; // where the ones that have reached you came from
 const tq = new T.Quaternion(),
   ta = new T.Vector3();
 function tumble(h) {
@@ -1203,28 +1209,18 @@ function watch1() {
   }
 }
 function theirs() {
-  const f = foePulse,
-    U = RU.uFoe.value;
-  if (!f) {
-    U.w = -1;
-    return;
-  }
-  const q = sub(f.p, w.s.p),
-    D = L3(q),
-    rad = (clock - f.t) * FAST;
-  U.w = -1; // set to (q, rad) to draw its wave on the rocks
-  if (!f.done && rad >= D) {
-    f.done = true;
+  RU.uFoe.value.w = -1; // set to (place, radius) of a pulse to draw its wave on the rocks
+  pulses = pulses.filter((f) => {
+    const q = sub(f.p, w.s.p),
+      D = L3(q);
+    if ((clock - f.t) * FAST < D) return true;
     if (!w.over) {
-      const u = mul(q, 1 / (D || 1));
-      w.spot ??= { q: 0, seen: -1e9, heat: 0 };
-      w.spot.u = u;
-      w.spot.seen = w.time;
-      w.spot.heardAt = clock;
+      marks.push({ u: mul(q, 1 / (D || 1)), t: clock });
       pulse({ p: f.p, R: D });
     }
-  }
-  if (rad > D + 560) foePulse = null;
+    return false;
+  });
+  marks = marks.filter((m) => clock - m.t < 1.8);
 }
 function scan(dt) {
   theirs();
@@ -1243,14 +1239,14 @@ function scan(dt) {
   }
   w.lidar = w.time - (w.pulsed ?? -99) < 3;
   if (!w.blind) fixAt = w.time;
-  const e = w.foe;
-  if (e) {
-    const D = L3(sub(e.p, w.s.p));
-    if (foeRung !== cycle && front > D) {
-      foeRung = cycle;
+  for (const b of crew) if (b.e && !(w.foes || []).includes(b.e)) b.e = null;
+  for (const e of w.foes || []) {
+    const b = bodyOf(e),
+      D = L3(sub(e.p, w.s.p));
+    if (b.rung !== cycle && front > D) {
+      b.rung = cycle;
       if (D < K.heard && w.time > 1 && front - D < 45) {
-        foeFix = { t: w.time, at: clock };
-        echo = { p: [...e.p], v: [...e.v], n: [...e.nose], t: clock, w: w.time, mine: true };
+        b.echo = clock;
         if (au && !(w.out > 0)) {
           au.tinks = (au.tinks || 0) + 1;
           tone(2300, 0.05, 0.1, au.vol, 'sine', 1900);
@@ -1258,11 +1254,7 @@ function scan(dt) {
         }
       }
     }
-    if (D < RANGE) nearAt = clock;
-    follow2(e);
-  } else {
-    foeFix = null;
-    lock = null;
+    if (D < RANGE) b.at = clock;
   }
   if (front < RANGE + 30)
     for (const k of w.rocks) {
@@ -1316,9 +1308,11 @@ function event(x) {
     return;
   }
   if (x === 'foeping') {
-    if (e && e.R < K.heard) {
-      foePulse = { p: [...e.p], t: clock, done: false };
-    }
+    for (const e of w.foes || [])
+      if (e.told1 !== e.pinged && w.time - e.pinged < 1) {
+        e.told1 = e.pinged;
+        if (e.R < K.heard) pulses.push({ p: [...e.p], t: clock });
+      }
     return;
   }
   if (x === 'spotted') buzz(0.9, 220);
@@ -1370,13 +1364,11 @@ function event(x) {
 const carry = () => {
   if (clock - (boom?.t ?? 0) < 0.7) return;
   revive(w);
-  w.foe = null;
-  w.spot = null;
+  w.foe = w.spot = null;
+  w.foes = [];
   w.foeAt = w.time + 50;
-  foeFix = null;
-  foePulse = null;
-  echo = null;
-  lock = null;
+  pulses = [];
+  marks = [];
   mark = null;
   fire = true;
   trailAt = -9;
@@ -1775,7 +1767,7 @@ function draw() {
     }
   }
   // heat
-  heats[0].visible = heats[1].visible = false;
+  for (const h of heats) h.visible = false;
   heatL.intensity = 0;
   mark = null;
   const air = w.over
@@ -1783,7 +1775,7 @@ function draw() {
     : (w.ts?.length ? w.ts : live ? [t] : [])
         .slice()
         .sort((a, b) => (b === w.t) - (a === w.t))
-        .slice(0, 2);
+        .slice(0, heats.length);
   air.forEach((q, i) => {
     const bl = q === w.t ? w.blind : q.c?.blind;
     if (!bl) q.mark = [...q.p];
@@ -1805,74 +1797,66 @@ function draw() {
       heatL.intensity = 0.35 * b * fl;
     }
   });
-  lamp.draw(w.foe, 1 / 72);
-  // the other ship, drawn where it really is, at its real size
-  flare.visible = false;
-  const sp = w.spot,
-    awake = !(w.out > 0) && !w.over;
-  foeM.m.visible = false;
-  {
-    const D = w.foe ? w.foe.R : 0,
-      L = D < front ? RU.uLit.value : RU.uOld.value,
-      a = 0.24 - 0.07 * Math.min(1, Math.max(0, (D - 15) / 235));
-    foeLit = L > 0.03 ? L : 0;
-    foeM.U.uL.value = a + (1.5 - a) * L;
-  }
-  if (lock && awake) {
-    const al = Math.min(1, Math.max(0, 1 - (clock - nearAt) / 1.5));
-    if (al > 0) {
-      const o = rel(lock.p),
-        n = lock.n,
-        A = unit3(cross3(n, lock.up)),
-        B = cross3(n, A);
-      foeM.m.visible = true;
-      // prettier-ignore
-      foeM.m.matrix.set(n[0], A[0], B[0], o[0], n[1], A[1], B[1], o[1], n[2], A[2], B[2], o[2], 0, 0, 0, 1);
-      if (w.foe && clock - lock.at < 0.1 && L3(o) < 360) jets(w.foe, o, FOESIZE, w.foe.slide, [1, 0.86, 0.68], 0.9);
-      foeM.m.matrixWorldNeedsUpdate = true;
-      foeM.U.uA.value = al * (1 - Math.min(1, Math.max(0, (L3(o) - 410) / 60)));
-      {
-        const a = echo ? clock - echo.t : 9,
-          h = Math.max(0, 1 - a / 4);
-        foeM.U.uS.value = a;
-        if (echo?.mine) foeM.U.uT.value.set(1, 0.55, 0.14);
-        else foeM.U.uT.value.set(1, 0.55, 0.14);
-        const d = unit3(o);
-        foeM.U.uD.value.set(dot3(d, n), dot3(d, A), dot3(d, B));
-        foeM.l.material.opacity = 0.75 * Math.min(1, 0.75 + h) * al * foeLit;
-        foeM.l.visible = foeLit > 0;
-        foeM.l.material.color.setRGB(0.9, 0.8, 0.66);
-      }
+  // the hunters, drawn where they really are, at their real size
+  const awake = !(w.out > 0) && !w.over;
+  RU.uBeam.value.w = 0;
+  for (const b of crew) {
+    const e = b.e,
+      { hull, flare } = b;
+    hull.m.visible = flare.visible = false;
+    if (!e) {
+      b.lamp.hide();
+      continue;
     }
-  }
-  // heat is seen as heat, whether or not you know how far off it is
-  {
-    const e = w.foe;
-    if (e && awake && e.open && e.R < seenFrom(e.sig)) {
-      const P = lock && clock - lock.at < 0.3 ? lock.p : e.p,
-        o = rel(P),
-        D = L3(o),
-        n = Math.min(1, e.sig * 1.5),
+    b.lamp.draw(e, 1 / 72, e === w.foe);
+    if (!awake) continue;
+    const o = rel(e.p),
+      D = L3(o),
+      n = e.nose,
+      al = Math.min(1, Math.max(0, 1 - (clock - b.at) / 1.5)),
+      L = D < front ? RU.uLit.value : RU.uOld.value,
+      dim = 0.24 - 0.07 * Math.min(1, Math.max(0, (D - 15) / 235));
+    b.lit = L > 0.03 ? L : 0;
+    if (al > 0) {
+      const A = unit3(cross3(n, e.up ?? [0, 1, 0])),
+        B = cross3(n, A),
+        U = hull.U,
+        d = unit3(o),
+        since = clock - b.echo;
+      hull.m.visible = true;
+      // prettier-ignore
+      hull.m.matrix.set(n[0], A[0], B[0], o[0], n[1], A[1], B[1], o[1], n[2], A[2], B[2], o[2], 0, 0, 0, 1);
+      hull.m.matrixWorldNeedsUpdate = true;
+      if (D < 360) jets(e, o, FOESIZE, e.slide, [1, 0.86, 0.68], 0.9);
+      U.uA.value = al * (1 - Math.min(1, Math.max(0, (D - 410) / 60)));
+      U.uL.value = dim + (1.5 - dim) * L;
+      U.uS.value = since;
+      U.uD.value.set(dot3(d, n), dot3(d, A), dot3(d, B));
+      hull.l.visible = b.lit > 0;
+      hull.l.material.opacity = 0.75 * Math.min(1, 1.75 - since / 4) * al * b.lit;
+      hull.l.material.color.setRGB(0.9, 0.8, 0.66);
+    }
+    // its engine is seen as heat
+    if (e.open && e.R < seenFrom(e.sig)) {
+      const heat = Math.min(1, e.sig * 1.5),
         dd = Math.min(RAD * 0.9, D * zoom),
-        nn = lock && clock - lock.at < 0.3 ? lock.n : e.nose,
-        back = mad(o, nn, -0.5 * FOESIZE[0]);
+        back = mad(o, n, -0.5 * FOESIZE[0]),
+        f = (0.05 + 1.2 / (D * KM + 9)) * (0.35 + 1.5 * heat) * (0.5 + dd * 0.75) * (0.95 + 0.1 * Math.random());
       flare.visible = true;
       flare.position
         .copy(V(unit3(back)))
         .multiplyScalar(Math.min(dd, L3(back) * zoom))
         .applyQuaternion(tank.quaternion)
         .add(SHIP);
-      const f = (0.05 + 1.2 / (D * KM + 9)) * (0.35 + 1.5 * n) * (0.5 + dd * 0.75) * (0.95 + 0.1 * Math.random());
       flare.scale.set(f, f, 1);
-      flare.material.opacity = Math.min(1, 0.3 + 0.8 * n);
+      flare.material.opacity = Math.min(1, 0.3 + 0.8 * heat);
     }
   }
   // proximity sphere
   if (awake) {
     // where its pulse came from: arcs spreading from that spot on the sphere as it hits you
-    const pa = (clock - pulseAt) / 1.8;
-    if (pa >= 0 && pa < 1 && sp?.u) {
-      const u = sp.u,
+    for (const { u, t } of marks) {
+      const pa = (clock - t) / 1.8,
         a = unit3(cross3(u, Math.abs(u[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0])),
         b = cross3(a, u);
       for (let i = 0; i < 4; i++) {
@@ -2428,7 +2412,6 @@ function whoop() {
   buzz(0.5, 200);
 }
 function pulse(e) {
-  pulseAt = clock;
   if (!au || w.out > 0) return;
   au.pulses = (au.pulses || 0) + 1;
   const c = au.c,
@@ -2809,6 +2792,7 @@ async function begin() {
     .multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), -Math.atan2(d[0], d[2]) + Math.PI - 0.5));
   w.t.state = 'gone';
   w.loop = false;
+  w.want = Math.max(0, Math.min(6, +(new URLSearchParams(location.search).get('hunters') ?? 1) || 0));
   w.foeAt = w.time + 30;
   run = true;
   nose = [0, 0, -1];
@@ -2877,17 +2861,16 @@ if (location.hash === '#test')
     get mark() {
       return mark;
     },
-    get fix() {
-      return foeFix;
-    },
-    get lock() {
-      return lock;
-    },
+    // the hunter that matters most: is it drawn, and how brightly lit
     get foeVis() {
-      return foeM.m.visible;
+      return !!crew.find((b) => b.e && b.e === w.foe)?.hull.m.visible;
     },
     get foeLit() {
-      return foeM.m.visible ? foeLit : 0;
+      const b = crew.find((b) => b.e && b.e === w.foe);
+      return b?.hull.m.visible ? b.lit : 0;
+    },
+    get drawn() {
+      return crew.filter((b) => b.e && b.hull.m.visible).length;
     },
     get free() {
       return free.length;

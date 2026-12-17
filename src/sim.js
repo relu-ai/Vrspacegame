@@ -637,7 +637,18 @@ function fireFrom(w, o, est, rock = null) {
   const u = sub(est.p, o.p),
     d = mul(u, 1 / (L3(u) || 1)),
     r = w.rnd;
-  w.t = { p: mad(o.p, d, 2), n: d, v: mad(o.v, d, K.kick), a: [0, 0, 0], dv: K.fuel, state: 'live', at: w.time, foe: true, rock };
+  w.t = {
+    p: mad(o.p, d, 2),
+    n: d,
+    v: mad(o.v, d, K.kick),
+    a: [0, 0, 0],
+    dv: K.fuel,
+    state: 'live',
+    at: w.time,
+    foe: true,
+    by: o,
+    rock,
+  };
   Object.assign(w, {
     D: L3(u),
     min: 1e9,
@@ -810,7 +821,9 @@ function guide(w, dt) {
   const R0 = L3(sub(s.p, t.p));
   w.blind = cover(w);
   // the hunter's laser on you is what steers it. Without that it flies to where it last had you, and goes off there
-  w.sees = t.foe ? !!w.foe?.sees : !w.blind && (w.lidar || R0 < seenFrom(s.sig) || R0 < K.seek);
+  w.sees = t.foe
+    ? !!t.by?.sees && (w.foes ?? [t.by]).includes(t.by)
+    : !w.blind && (w.lidar || R0 < seenFrom(s.sig) || R0 < K.seek);
   t.dumb = !!t.foe && !w.sees && !t.rock;
   if (!w.sees) w.hid += dt;
   else {

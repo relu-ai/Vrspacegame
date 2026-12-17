@@ -93,7 +93,7 @@ def footsteps_rule_hears_you_only_if_you_move_as_its_pulse_passes(h):
     h.place_hunter(150)
     h.js('window.N=G_.au.pulses||0;G_.w.foe.pinged=G_.w.time-100')
     h.until('(G_.au.pulses||0)>N', 40)
-    h.wait(1500)
+    h.until('!G_.w.foe.wave', 40)  # wait until it is right past
     assert not h.js('G_.w.foe.log.heard'), 'heard a ship that was still'
     h.button('right', 'trigger', 0.5)
     h.wait(1500)
@@ -156,6 +156,25 @@ def patrol_hears_a_loud_engine_at_any_time(h):
     h.until("G_.w.foe.state==='seek'", 40)
 
 
+def several_hunters_work_at_once(h):
+    h.wait(2000)
+    h.place_hunter(90, yaw=-0.4)
+    h.js('window.A=G_.w.foe;G_.arrive(G_.w,150);G_.arrive(G_.w,200);window.F=G_.w.foes')
+    h.js("for(const e of F)Object.assign(e,{state:'patrol',cool:1e9,tubes:0,pinged:G_.w.time+1e6,look:[0,1,0]})")
+    h.wait(1500)
+    assert h.js('F.length') == 3 and h.js('G_.drawn') == 3, h.js('[F.length,G_.drawn]')
+    # each has its own state, and only the one that fired guides its torpedo
+    h.js("window.I=setInterval(()=>{const w=G_.w,e=A;Object.assign(e,{light:true,state:'seek',heardAt:w.time,fix:1});e.look=w.s.p.map((v,i)=>(v-e.p[i])/e.R);e.est={p:[...w.s.p],v:[...w.s.v]}},8);A.tubes=9;A.cool=0")
+    h.until('A.lock&&G_.w.foe===A', 40)
+    assert h.js('F.filter(e=>e.lock).length') == 1
+    h.until('G_.w.ts?.length>0', 40)
+    h.shot('three-hunters')
+    assert h.js('G_.w.ts[0].by===A&&!G_.w.ts[0].dumb')
+    h.js('G_.w.foes=G_.w.foes.filter(e=>e!==A)')
+    h.until('!G_.w.ts[0]||G_.w.ts[0].dumb', 20)
+    h.until('G_.drawn<=2', 20)
+
+
 def hunter_kills_a_noisy_ship_then_you_fly_again(h):
     h.wait(2000)
     h.place_hunter(130, quiet=False)
@@ -179,6 +198,7 @@ TESTS = [
     while_hunting_it_hears_thrust_without_pulses_then_pulses_again,
     torpedo_goes_to_your_last_position_when_the_lock_breaks,
     patrol_hears_a_loud_engine_at_any_time,
+    several_hunters_work_at_once,
     hunter_kills_a_noisy_ship_then_you_fly_again,
 ]
 
