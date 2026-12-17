@@ -38,11 +38,12 @@ const TAU = Math.PI * 2,
         a = i * 2.39996;
       return [Math.cos(a) * r, y, Math.sin(a) * r];
     });
-const INK = [0.95, 0.95, 0.99],
-  BLUE = [0.46, 0.47, 0.98],
-  PALE = [0.66, 0.68, 1],
-  WARN = [1, 0.89, 0.63],
-  RED = [1, 0.38, 0.29],
+// Everything is orange except the torpedo alert (RED) and the hunter (FOEC)
+const INK = [1, 0.6, 0.16],
+  DIM = [0.72, 0.36, 0.08],
+  PALE = [0.95, 0.5, 0.12],
+  WARN = [1, 0.86, 0.58],
+  RED = [1, 0.13, 0.1],
   FOEC = [1, 0.4, 0.68];
 // ---------- scene
 const ren = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -83,12 +84,12 @@ const RNG = (s) => () => {
   return (s >>> 0) / 4294967296;
 };
 const LOOK = [
-  [0.66, 0.64, 0.61],
-  [1, 0.98, 0.95],
-  [1, 0.56, 0.2],
-  [0.95, 0.76, 0.2],
-  [0.5, 0.62, 0.95],
-]; // grey, bright, orange, ochre, blue
+  [0.5, 0.31, 0.15],
+  [1, 0.8, 0.5],
+  [1, 0.5, 0.12],
+  [0.96, 0.66, 0.16],
+  [0.82, 0.34, 0.07],
+]; // dull, bright, orange, amber, rust
 const shapes = Array.from({ length: 9 }, (_, n) => {
   const R = RNG(n * 7919 + 11);
   for (let i = 0; i < 5; i++) R();
@@ -329,9 +330,9 @@ const solid = new T.ShaderMaterial({
   fragmentShader:
     FADE +
     `uniform vec4 uNuke;varying float fgone;uniform float uFront,uDim;varying vec3 wp;varying float d,vis,hot,far,k,born;float uFoeD(float g){float f=fract(g*1.1);return smoothstep(.5,.72,f)*(1.-smoothstep(.85,1.,f));}void main(){float e=edge(wp)*smoothstep(0.,.06,far),nearEye=length(wp-cameraPosition);if((born>.5&&d>uFront)||e<.02||nearEye<.2+.16*fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5))discard;
-    vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));float lit=step(0.,dot(n,uC-wp)),gone=uFront-d;vec3 c=mix(vec3(.022,.023,.04),vec3(.075,.08,.125),clamp(k,0.,1.)*vis)*max(uDim,.85*(1.-smoothstep(100.,150.,d)));
+    vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));float lit=step(0.,dot(n,uC-wp)),gone=uFront-d;vec3 c=mix(vec3(.032,.022,.014),vec3(.115,.072,.036),clamp(k,0.,1.)*vis)*max(uDim,.85*(1.-smoothstep(100.,150.,d)));
     // the front: a hard bright edge, then contour lines trailing behind it
-    float lead=exp(-abs(gone)*1.7),tail=gone>0.?exp(-gone/11.):0.,lines=smoothstep(.55,.75,fract(d*1.35))*(1.-smoothstep(.85,1.,fract(d*1.35)));c+=lit*(vec3(.75,.85,1.)*lead*.9+vec3(.28,.38,.85)*tail*(.16+.75*lines));
+    float lead=exp(-abs(gone)*1.7),tail=gone>0.?exp(-gone/11.):0.,lines=smoothstep(.55,.75,fract(d*1.35))*(1.-smoothstep(.85,1.,fract(d*1.35)));c+=lit*(vec3(1.,.78,.45)*lead*.9+vec3(.9,.42,.08)*tail*(.16+.75*lines));
     if(fgone>-4.&&fgone<70.){float d2=uFoeD(fgone),L2=exp(-abs(fgone)*1.2),T2=fgone>0.?exp(-fgone/12.):0.;c+=vec3(1.,.4,.68)*L2*.95+vec3(.85,.16,.42)*T2*(.2+.8*d2);}\n    if(uNuke.w>.004){vec3 q=uNuke.xyz-wp;float m=length(q),s=dot(n,uC-wp)<0.&&dot(n,cameraPosition-wp)<0.?-1.:1.;if(dot(n,cameraPosition-wp)<0.)n=-n;c+=vec3(1.,.96,.9)*uNuke.w*max(0.,dot(n,q/m))/(1.+m*m*2.2);}
     gl_FragColor=vec4((c+vec3(.2,.062,.01)*hot)*e+vec3(.016,.013,.03),1.);}`,
 });
@@ -342,7 +343,7 @@ const wire = new T.ShaderMaterial({
   blending: T.AdditiveBlending,
   vertexShader:
     INST +
-    'uniform float uDim;attribute vec3 c;attribute float edg;varying vec4 col;void main(){vec3 w=place();float gone=uFront-d,flare=gone>0.?exp(-gone/12.):0.,bare=(1.-vis)*edg*((iK.w<.5||d<uFront)?1.:0.);vec3 k=mix(c,vec3(1.,.88,.62)*length(c),min(hot,1.)*.7);col=vec4(k*(lamp(d,uDim)+hot*.4)+(vec3(.5,.62,1.)*.6+c)*flare*1.1+vec3(1.,.4,.68)*(fgone>0.?exp(-fgone/13.):0.)*1.2,max(vis,bare*.3)*far*(1.-smoothstep(112.,146.,d))*smoothstep(.22,.5,length(w-cameraPosition)));gl_Position=vis+bare>0.?projectionMatrix*viewMatrix*vec4(w,1.):vec4(2.,2.,2.,1.);}',
+    'uniform float uDim;attribute vec3 c;attribute float edg;varying vec4 col;void main(){vec3 w=place();float gone=uFront-d,flare=gone>0.?exp(-gone/12.):0.,bare=(1.-vis)*edg*((iK.w<.5||d<uFront)?1.:0.);vec3 k=mix(c,vec3(1.,.88,.62)*length(c),min(hot,1.)*.7);col=vec4(k*(lamp(d,uDim)+hot*.4)+(vec3(1.,.55,.14)*.6+c)*flare*1.1+vec3(1.,.4,.68)*(fgone>0.?exp(-fgone/13.):0.)*1.2,max(vis,bare*.3)*far*(1.-smoothstep(112.,146.,d))*smoothstep(.22,.5,length(w-cameraPosition)));gl_Position=vis+bare>0.?projectionMatrix*viewMatrix*vec4(w,1.):vec4(2.,2.,2.,1.);}',
   fragmentShader: FADE + 'varying vec4 col;varying vec3 wp;void main(){gl_FragColor=vec4(col.rgb,col.a*edge(wp));}',
 });
 // outline: an edge counts when one side of it faces you and the other does not. Worked out from between the eyes, so both see the same line
@@ -353,7 +354,7 @@ const outline = new T.ShaderMaterial({
   blending: T.AdditiveBlending,
   vertexShader:
     INST +
-    'uniform float uDim;uniform vec3 uEye;attribute vec3 n1,n2;varying vec4 col;vec3 spin(vec3 v){return v+2.*cross(iQ.xyz,cross(iQ.xyz,v)+iQ.w*v);}void main(){vec3 w=place(),e=spin(position*iK.x)+iP-uEye;float on=dot(spin(n1),e)*dot(spin(n2),e)<0.&&(iK.w<.5||d<uFront)?1.:0.,gone=uFront-d,flare=gone>0.?exp(-gone/16.):0.;vec3 k=mix(vec3(.5,.53,.78),vec3(1.,.88,.62),min(hot,1.)*.7);col=vec4(k*(lamp(d,uDim)+hot*.4)+vec3(.55,.68,1.)*flare*1.6+vec3(1.,.4,.68)*(fgone>0.?exp(-fgone/17.):0.)*1.9,on*(1.-smoothstep(250.,330.,d))*mix(.3,.8,exp(-max(0.,d-120.)/90.))*smoothstep(112.,146.,d));gl_Position=on>0.?projectionMatrix*viewMatrix*vec4(w,1.):vec4(2.,2.,2.,1.);}',
+    'uniform float uDim;uniform vec3 uEye;attribute vec3 n1,n2;varying vec4 col;vec3 spin(vec3 v){return v+2.*cross(iQ.xyz,cross(iQ.xyz,v)+iQ.w*v);}void main(){vec3 w=place(),e=spin(position*iK.x)+iP-uEye;float on=dot(spin(n1),e)*dot(spin(n2),e)<0.&&(iK.w<.5||d<uFront)?1.:0.,gone=uFront-d,flare=gone>0.?exp(-gone/16.):0.;vec3 k=mix(vec3(.8,.42,.11),vec3(1.,.88,.62),min(hot,1.)*.7);col=vec4(k*(lamp(d,uDim)+hot*.4)+vec3(1.,.6,.2)*flare*1.6+vec3(1.,.4,.68)*(fgone>0.?exp(-fgone/17.):0.)*1.9,on*(1.-smoothstep(250.,330.,d))*mix(.3,.8,exp(-max(0.,d-120.)/90.))*smoothstep(112.,146.,d));gl_Position=on>0.?projectionMatrix*viewMatrix*vec4(w,1.):vec4(2.,2.,2.,1.);}',
   fragmentShader: FADE + 'varying vec4 col;varying vec3 wp;void main(){gl_FragColor=vec4(col.rgb,col.a*edge(wp));}',
 });
 function Batch(geo, mat, cap, count, order) {
@@ -563,6 +564,27 @@ const heat = new T.Sprite(
 pit.add(heat);
 const heats = [heat, new T.Sprite(heat.material.clone())];
 pit.add(heats[1]);
+// your own engine: the same soft glow, in orange
+const bloom = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d'),
+    q = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  q.addColorStop(0, 'rgba(255,225,170,1)');
+  q.addColorStop(0.07, 'rgba(255,130,30,.8)');
+  q.addColorStop(0.22, 'rgba(255,80,4,.26)');
+  q.addColorStop(0.5, 'rgba(255,62,0,.06)');
+  q.addColorStop(1, 'rgba(255,50,0,0)');
+  g.fillStyle = q;
+  g.fillRect(0, 0, 128, 128);
+  const m = heat.material.clone();
+  m.map = new T.CanvasTexture(c);
+  const b = new T.Sprite(m);
+  b.visible = false;
+  pit.add(b);
+  return b;
+})();
+let glowing = 0;
 const sc = document.createElement('canvas');
 sc.width = sc.height = 128;
 {
@@ -686,7 +708,7 @@ const foeM = (() => {
       uNuke: RU.uNuke,
       uA: { value: 1 },
       uS: { value: 9 },
-      uT: { value: new T.Vector3(0.45, 0.62, 1) },
+      uT: { value: new T.Vector3(1, 0.55, 0.14) },
       uD: { value: new T.Vector3(1, 0, 0) },
     },
     m = new T.Mesh(
@@ -750,7 +772,7 @@ const pool = Array.from({ length: 8 }, () => {
   return s;
 });
 let used = 0;
-function label(t, km, c = '#f2f2fc', h = 0.019) {
+function label(t, km, c = '#ff9a2e', h = 0.019) {
   const s = pool[used++];
   if (!s) return;
   const o = textTex(t, c);
@@ -821,7 +843,7 @@ let w,
   thr = 0,
   stop = 0,
   nose = [0, 0, -1],
-  trail = [],
+  trailAt = -9,
   tt = [],
   boom = null,
   blast = null,
@@ -1163,7 +1185,7 @@ function scan(dt) {
 // ---------- actions
 function say(a = '', b = '', hold = 0) {
   toast = hold ? clock + hold : 0;
-  msg.userData.set(a ? [[a, 64, '#f2f2fc'], ...(b ? [[b, 38, '#9a9dd6']] : [])] : []);
+  msg.userData.set(a ? [[a, 64, '#ff9a2e'], ...(b ? [[b, 38, '#b8691c']] : [])] : []);
   document.getElementById('say').textContent = [a, b].filter(Boolean).join('. ');
 }
 function event(x) {
@@ -1261,7 +1283,7 @@ const carry = () => {
   lock = null;
   mark = null;
   fire = true;
-  trail = [];
+  trailAt = -9;
   tt = [];
   thr = stop = 0;
   say();
@@ -1607,18 +1629,9 @@ function draw() {
           (Math.round(s.p[1] / G0) + j) * G0 - s.p[1],
           (Math.round(s.p[2] / G0) + l) * G0 - s.p[2],
         ];
-        if (v > 0.4) streak.add(q, mad(q, s.v, 0.35), BLUE, Math.min(0.75, 0.3 + v * 0.06), 0.8);
-        else dust.add(q, BLUE, 0.5, 0.8);
+        if (v > 0.4) streak.add(q, mad(q, s.v, 0.35), DIM, Math.min(0.75, 0.3 + v * 0.06), 0.8);
+        else dust.add(q, DIM, 0.5, 0.8);
       }
-  path(
-    trail
-      .slice(-9)
-      .map(rel)
-      .concat([[0, 0, 0]]),
-    BLUE,
-    0.45,
-    1,
-  );
   for (const q of w.ts || []) {
     const tr = q.tr || [],
       n = tr.length;
@@ -1711,12 +1724,12 @@ function draw() {
         const a = echo ? clock - echo.t : 9,
           h = Math.max(0, 1 - a / 4);
         foeM.U.uS.value = a;
-        if (echo?.mine) foeM.U.uT.value.set(0.45, 0.62, 1);
+        if (echo?.mine) foeM.U.uT.value.set(1, 0.55, 0.14);
         else foeM.U.uT.value.set(1, 0.4, 0.68);
         const d = unit3(o);
         foeM.U.uD.value.set(dot3(d, n), dot3(d, A), dot3(d, B));
         foeM.l.material.opacity = Math.min(1, 0.75 + h) * al;
-        if (echo?.mine) foeM.l.material.color.setRGB(1 - 0.45 * h, 0.5 + 0.25 * h, 0.7 + 0.3 * h);
+        if (echo?.mine) foeM.l.material.color.setRGB(1, 0.5 + 0.15 * h, 0.7 - 0.45 * h);
         else foeM.l.material.color.setRGB(1, 0.5 + 0.3 * h, 0.7 + 0.2 * h);
       }
     }
@@ -1781,7 +1794,7 @@ function draw() {
         on = (x, y) => mul(unit3(mad(mad(u, a, x), b, y)), R),
         c = [on(z, 0), on(0, z), on(-z, 0), on(0, -z)];
       ink.add(mul(u, R * 0.8), mul(u, R), RED, al, old ? 1.6 : 2.6);
-      for (let i = 0; i < 4; i++) ink.add(c[i], c[(i + 1) % 4], RED, al, 2.6);
+      for (let i = 0; i < 4; i++) ink.add(c[i], c[(i + 1) % 4], RED, al, 4);
       if (!old) dust.add(mul(u, R), RED, al, 6);
     }
   }
@@ -1821,12 +1834,13 @@ function draw() {
     tail = mul(nose, -4 * z),
     sa = w.over ? 0.35 : 1,
     hl = w.hull ?? 1,
+    SHIPC = [1, 0.8, 0.46], // a shade brighter than the rocks, so you can always find yourself
     HC =
       hl > 0.85
-        ? INK
+        ? SHIPC
         : hl > 0.45
-          ? WARN.map((v, i) => v + ((INK[i] - v) * (hl - 0.45)) / 0.4)
-          : RED.map((v, i) => v + ((WARN[i] - v) * hl) / 0.45),
+          ? INK.map((v, i) => v + ((SHIPC[i] - v) * (hl - 0.45)) / 0.4)
+          : RED.map((v, i) => v + ((INK[i] - v) * hl) / 0.45),
     fk = hl < 0.5 && Math.random() < 0.25 * (1 - hl) ? 0.35 : 1;
   for (const [d, m] of [
     [A, 5],
@@ -1835,21 +1849,23 @@ function draw() {
     [B, -3],
   ]) {
     const f = mad(mul(nose, -7 * z), d, m * z);
-    ink.add(tip, f, HC, sa * fk, 1.4 + (1 - hl) * 0.8);
-    ink.add(f, tail, HC, sa * fk, 1.4 + (1 - hl) * 0.8);
+    ink.add(tip, f, HC, sa * fk, 2.3 + (1 - hl) * 0.6);
+    ink.add(f, tail, HC, sa * fk, 2.3 + (1 - hl) * 0.6);
   }
-  if (!w.over && burning) {
-    const hard = acc / G / GAIN > 4.2,
-      fl = (0.02 + 0.07 * Math.min(1, (acc / K.sa) * 1.6)) * (0.85 + 0.15 * Math.random()) * k,
-      c = hard ? WARN : INK;
-    ink.add(tail, mad(tail, nose, -fl), c, 0.95, hard ? 6 : 4);
-    for (const [d, m] of [
-      [A, 1.6],
-      [B, 1.6],
-      [A, -1.6],
-      [B, -1.6],
-    ])
-      ink.add(mad(tail, d, m * z), mad(tail, nose, -fl * 0.7), c, 0.5, 1.5);
+  {
+    const n = w.over ? 0 : Math.min(1, (acc / K.sa) * 1.15) ** 0.6;
+    glowing += (n - glowing) * (n > glowing ? 0.3 : 0.07);
+    bloom.visible = glowing > 0.02;
+    if (bloom.visible) {
+      const size = (0.035 + 0.2 * glowing) * (0.95 + 0.1 * Math.random());
+      bloom.position
+        .copy(V(mul(nose, -8 * z)))
+        .multiplyScalar(zoom)
+        .applyQuaternion(tank.quaternion)
+        .add(SHIP);
+      bloom.scale.set(size, size, 1);
+      bloom.material.opacity = Math.min(1, 0.25 + glowing);
+    }
   }
   if (!w.over && stop)
     for (const [d, m] of [
@@ -1996,7 +2012,7 @@ function draw() {
           hud.add(
             W3(o.from.clone().addScaledVector(d, o.right ? i * 0.06 : 0)),
             W3(o.from.clone().addScaledVector(d, o.right ? i * 0.06 + 0.045 : 0.2)),
-            o.right ? INK : BLUE,
+            o.right ? INK : DIM,
             o.right ? 0.85 * (1 - i / 11) : 0.25,
             o.right ? 1.8 : 1,
           );
@@ -2519,10 +2535,8 @@ function frame(now) {
       if (w.out < 0) w.out = 0;
       while (w.ev.length) event(w.ev.shift());
     }
-    const l = trail.at(-1);
-    if (!l || w.time - l[3] > 0.5) {
-      trail.push([...w.s.p, w.time]);
-      if (trail.length > 160) trail.shift();
+    if (w.time - trailAt > 0.5) {
+      trailAt = w.time;
       for (const q of w.ts || [])
         if (!q.c?.blind) {
           (q.tr ??= []).push([...q.p]);
@@ -2794,6 +2808,9 @@ if (location.hash === '#test')
     },
     get free() {
       return free.length;
+    },
+    get bloom() {
+      return bloom.visible ? bloom.scale.x : 0;
     },
     get dim() {
       return RU.uDim.value;
