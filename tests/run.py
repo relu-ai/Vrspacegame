@@ -103,6 +103,17 @@ def footsteps_rule_hears_you_only_if_you_move_as_its_pulse_passes(h):
     h.button('right', 'trigger', 0)
 
 
+def its_pulses_do_not_find_a_drifting_ship(h):
+    h.wait(2500)
+    h.place_hunter(60)
+    h.js('G_.w.foe.look=[0,1,0];G_.w.s.v=[0,0,-1.5];window.N=G_.au.pulses||0')
+    for _ in range(3):
+        h.js('G_.w.foe.pinged=G_.w.time-100;window.N=G_.au.pulses||0')
+        h.until('(G_.au.pulses||0)>N', 40)
+        h.wait(1200)
+    assert h.js("G_.w.foe.state==='patrol'&&!G_.w.foe.log.heard&&G_.w.foe.fix<.2"), h.js('[G_.w.foe.state,G_.w.foe.fix]')
+
+
 def while_hunting_it_hears_thrust_without_pulses_then_pulses_again(h):
     h.wait(2000)
     h.place_hunter(150)
@@ -164,6 +175,7 @@ TESTS = [
     searchlight_spots_in_the_open_but_not_through_rock,
     nuke_breaks_rocks_and_kills_up_close,
     footsteps_rule_hears_you_only_if_you_move_as_its_pulse_passes,
+    its_pulses_do_not_find_a_drifting_ship,
     while_hunting_it_hears_thrust_without_pulses_then_pulses_again,
     torpedo_goes_to_your_last_position_when_the_lock_breaks,
     patrol_hears_a_loud_engine_at_any_time,

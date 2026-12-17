@@ -34,7 +34,6 @@ const unit = (a) => {
   };
 const FOE = {
   footsteps: false, // true: on patrol it only hears your engine as one of its pulses passes you, so you can move between them
-  echo: 75, // with footsteps off, its pulse picks up a cold, silent ship this close
   bold: true, // never hides or goes dark. Set false for the stealthy hunter
   salvo: 2, // torpedoes allowed in the air at once
   beat: 21, // sim seconds between its pulses on patrol, give or take a fifth
@@ -44,7 +43,7 @@ const FOE = {
   muffle: 0.6, // how much of that range is left when a rock is in the way
   start: 340, // arrives about this far away
   far: 1100, // gives up beyond this once the trail is cold
-  cold: 1500, // sim seconds without contact before it gives up
+  cold: 650, // sim seconds without contact before it leaves, if it is out of your sight
   gain: 13,
   lose: 90,
   shoot: 0.66,
@@ -65,7 +64,7 @@ function arrive(w, D = FOE.start + (w.rnd() - 0.5) * 70) {
     p = mad(w.s.p, any(r), D);
     if (near(w, p, 1).every((k) => L3(sub(k.p, p)) > k.r + 6)) break;
   }
-  // it has a rough tip-off, nothing more
+  // it knows nothing yet. It starts by patrolling where it arrives
   return (w.foe = {
     p,
     v: mul(any(r), 1.5),
@@ -81,7 +80,7 @@ function arrive(w, D = FOE.start + (w.rnd() - 0.5) * 70) {
     until: w.time + 8 + r() * 8,
     q: 0,
     bias: r() * 2 - 1,
-    est: { p: mad(w.s.p, any(r), 150), v: [0, 0, 0] },
+    est: { p: mad(p, any(r), 120), v: [0, 0, 0] },
     seen: -1e9,
     sees: false,
     pinged: -1e9,
@@ -105,7 +104,7 @@ function arrive(w, D = FOE.start + (w.rnd() - 0.5) * 70) {
     off: 3,
     wide: 1,
     lostAt: -1e9,
-    heardAt: w.time - 20,
+    heardAt: -1e9,
   });
 }
 // ---------- hearing: your pulses, and your engine if it is burning as one of its own pulses washes over you. How far your engine carries depends on how hard it burns. It gets a rough place, and how rough decides how widely it searches
@@ -134,10 +133,10 @@ function listen(w, e) {
   if (past < 0) return;
   const loud = Math.min(1, L3(w.s.a) / K.sa);
   if (!FOE.footsteps) {
-    // the echo off your hull: clear with the engine lit, faint and only close by without
+    // its pulse only finds you if your engine is burning as it passes. A drifting ship is one more rock
     e.wave = null;
-    if (w.over || e.lock || D > (loud > 0.03 ? FOE.scan : FOE.echo)) return;
-    hear(w, e, loud > 0.03 ? Math.max(e.fix, 0.6) : Math.max(e.fix, 0.25));
+    if (w.over || e.lock || loud <= 0.03 || D > FOE.scan) return;
+    hear(w, e, Math.max(e.fix, 0.6));
     return;
   }
   if (D > FOE.scan || w.over || past > FOE.window) e.wave = null;
@@ -278,7 +277,7 @@ function hide(w, e) {
 const toward = (e, p, V) => {
   const d = sub(p, e.p),
     D = L3(d);
-  return mul(d, Math.min(V, Math.sqrt(D * (FOE.bold ? 0.22 : 0.5))) / (D || 1));
+  return mul(d, Math.min(V, Math.sqrt(D * (FOE.bold ? 0.13 : 0.5))) / (D || 1));
 };
 // in close it does not run: it matches your speed, slides round you and keeps shooting
 function tail(w, e, dt, u, R) {
@@ -363,17 +362,19 @@ function prowl(w, e, dt, u, R) {
     e.light = false;
     if (e.lock || (fresh < 1 && e.fix > 0.2)) {
       go(w, e, 'seek', 1e9);
-      e.goal = null;
+      e.goal = e.home = null;
       e.light = true;
       e.sweep = 0;
       w.ev.push('seek');
     } else {
-      // it does not know where you are, but its route is kept to your part of the field so it never just wanders off
-      if (!e.goal || w.time > e.until || L3(sub(e.goal, e.p)) < 25 || L3(sub(e.goal, w.s.p)) > 330) {
-        e.goal = mad(w.s.p, any(r), 60 + r() * 130);
-        e.until = w.time + 90;
+      // it knows nothing but the last trace it had of you. It works around that from rock to rock, ever wider as the trace ages
+      const from = (e.home ??= [...e.est.p]);
+      if (!e.goal || w.time > e.until || L3(sub(e.goal, e.p)) < 25) {
+        const wide = Math.min(380, 90 + (w.time - Math.max(e.heardAt, e.seen, e.born - 60)) * 0.6);
+        e.goal = mad(from, any(r), wide * (0.4 + 0.6 * r()));
+        e.until = w.time + 140;
       }
-      e.wish = toward(e, e.goal, 6);
+      e.wish = toward(e, e.goal, 5);
       return 0.6;
     }
   }
@@ -426,7 +427,7 @@ function pilot(w, e, dt) {
   if (!(w.time < e.planAt)) {
     e.planAt = w.time + 1.5;
     const all = near(w, e.p, 4, e),
-      see = Math.min(105, 25 + Math.max(V, s0) * 12),
+      see = Math.min(105, 30 + Math.max(V, s0) * 16),
       free = (u) => {
         let best = see;
         for (const k of all) {
@@ -463,7 +464,7 @@ function pilot(w, e, dt) {
       for (const k of all) {
         const c = sub(k.p, e.p),
           al = dot3(c, f);
-        if (al < -2 || (al - k.r) / V > 14) continue;
+        if (al < -2 || (al - k.r) / V > 22) continue;
         const off = mad(c, f, -al),
           m = L3(off);
         if (m < k.r + 4.5 && (!b || al < b.al)) b = { al, m, off };
@@ -666,7 +667,7 @@ function hunt(w, dt) {
   }
   // shaken off for good
   const quiet = w.time - Math.max(e.seen, e.heardAt, e.born);
-  if ((e.R > FOE.far && quiet > 60) || quiet > FOE.cold) {
+  if ((e.R > FOE.far && quiet > 60) || (quiet > FOE.cold && e.R > 480)) {
     e.gone += dt;
     if (e.gone > 20) {
       w.foe = null;

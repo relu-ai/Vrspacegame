@@ -47,7 +47,7 @@ The hunter is a much bigger and heavier ship than yours, with weaker engines for
 
 **Flight.** Ships keep their momentum, with a little help turning while under thrust. G effects are switched off. Set `GEE.on` in `src/sim.js` to bring them back.
 
-**Ships are heavy objects.** Each hull is a solid box with a size, a main engine and small thrusters at each end (`HULLS` in `src/sim.js`). The thrusters start a turn and have to fire the other way to stop it. Hitting a rock off-centre knocks a ship into a turn. The hunter is about 2 km long: it needs 4 seconds to turn 90 degrees and 8 to flip right round. Where it points and where it goes are separate, so it slides on its side thrusters while it searches and shoots, and only swings round to light its main engine when it has to chase. Yours is 200 m long and turns right round in under a second. It only turns toward your aim while you thrust. Off the trigger it keeps its heading and drifts, and you are free to look around.
+**Ships are heavy objects.** Each hull is a solid box with a size, a main engine and small thrusters at each end (`HULLS` in `src/sim.js`). The thrusters start a turn and have to fire the other way to stop it. Hitting a rock off-centre knocks a ship into a turn. The hunter is about 2 km long: it needs over 7 seconds to turn 90 degrees and nearly 14 to flip right round. Where it points and where it goes are separate, so it slides on its side thrusters while it searches and shoots, and only swings round to light its main engine when it has to chase. Yours is 200 m long and turns right round in under a second. It only turns toward your aim while you thrust. Off the trigger it keeps its heading and drifts, and you are free to look around.
 
 **Being seen**
 
@@ -67,7 +67,7 @@ The hunter is a much bigger and heavier ship than yours, with weaker engines for
 
 **The hunter** does not hide. It has two moods:
 
-- *Patrol.* Its light is off. It wanders between the rocks in your part of the field, sending a pulse every 5 to 7 seconds. The echo finds you if your engine is lit, or if you are within about 19 km.
+- *Patrol.* Its light is off. It works from rock to rock around the last trace it had of you, ever wider as that trace ages, sending a pulse every 5 to 7 seconds. It is never told where you are. A pulse finds you only if your engine is lit as it passes. Drift, and you are one more rock.
 - *Seek.* It has heard something, so the pulses stop, its searchlight comes on, and it works out where you are from the sound of your engine. If rock blocks its view or it finds nothing, it swings round the flank for another angle. After about 17 seconds without a sound or a glimpse it goes back to patrol and pulses at once.
 
 And two senses:

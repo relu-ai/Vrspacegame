@@ -210,7 +210,7 @@ const glow = (o, jet, dt) => {
 // turn: angular acceleration from its thrusters. spin: fastest it will let itself rotate. (units and sim seconds)
 const HULLS = {
   you: { size: [0.82, 0.34, 0.2], turn: 1.6, spin: 2.2 },
-  hunter: { size: [7.9, 2.6, 2], main: 0.3, side: 0.1, back: 0.14, turn: 0.03, spin: 0.13, spool: 1.4, top: 10 },
+  hunter: { size: [7.9, 2.6, 2], main: 0.2, side: 0.055, back: 0.08, turn: 0.012, spin: 0.07, spool: 2.5, top: 8 },
 };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 // Rotation as a rigid body. Thrusters speed the turn up, and have to fire the other way in time to stop it on target.
