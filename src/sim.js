@@ -231,12 +231,12 @@ function bounce(w, o) {
   for (const k of near(w, o.p, 1, o)) {
     const d = sub(o.p, k.p),
       D = L3(d);
-    if (D >= k.r) continue;
+    if (D >= k.r + 2) continue;
     const n = D > 0.01 ? mul(d, 1 / D) : [0, 1, 0],
       kv = k.v || [0, 0, 0],
       rv = sub(o.v, kv),
       c = dot3(rv, n);
-    o.p = mad(k.p, n, k.r + 0.05);
+    o.p = mad(k.p, n, k.r + 2.05);
     if (c < 0) o.v = mad(mul(mad(rv, n, -1.5 * c), 0.6), kv, 1);
     return true;
   }
@@ -668,15 +668,15 @@ function step(w, dt) {
   // rocks knock you off and take your speed
   s.pv = null;
   for (const k of near(w, s.p, 1, s)) {
-    if (Math.abs(s.p[0] - k.p[0]) > k.r || Math.abs(s.p[1] - k.p[1]) > k.r) continue;
+    if (Math.abs(s.p[0] - k.p[0]) > k.r * 1.04 + 0.4 || Math.abs(s.p[1] - k.p[1]) > k.r * 1.04 + 0.4) continue;
     const d = sub(s.p, k.p),
       D = L3(d);
-    if (D >= k.r) continue;
+    if (D >= k.r * 1.04 + 0.4) continue;
     const n = D > 0.01 ? mul(d, 1 / D) : [0, 1, 0],
       kv = k.v || [0, 0, 0],
       rv = sub(s.v, kv),
       c = dot3(rv, n);
-    s.p = mad(k.p, n, k.r + 0.05);
+    s.p = mad(k.p, n, k.r * 1.04 + 0.45);
     if (c < 0) {
       s.v = mad(mul(mad(rv, n, -1.5 * c), 0.6), kv, 1);
       if (k.v) k.v = cap(mad(k.v, n, Math.max(-1, (0.3 * c) / Math.max(1, k.r))), 5);

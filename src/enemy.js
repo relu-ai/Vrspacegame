@@ -508,7 +508,7 @@ function decide(w, e, dt) {
       if (al < -k.r || al > V * 9 + 6) continue;
       const off = mad(c, f, -al),
         m = L3(off);
-      if (m < k.r + 2.2 && (!best || al < best.al)) best = { al, off, m, k };
+      if (m < k.r + 4.2 && (!best || al < best.al)) best = { al, off, m, k };
     }
     if (best) e.dodgeAt = w.time;
     e.dodge = w.time - (e.dodgeAt ?? -9) < 2;

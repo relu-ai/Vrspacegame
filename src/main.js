@@ -67,6 +67,7 @@ scene.add(pit);
 pit.add(tank);
 tank.position.copy(SHIP);
 let zoom = 0.0155;
+const MYSIZE = [0.82, 0.34, 0.2]; // your ship: length, width and height in world units, about 200 m long
 const FOESIZE = 0.6; // the hunter's one true size, about 13 units long: a fair-sized rock
 tank.scale.setScalar(zoom); // metres per km
 const centre = new T.Vector3();
@@ -845,6 +846,31 @@ const foeM = (() => {
   m.matrixAutoUpdate = false;
   m.frustumCulled = l.frustumCulled = false;
   m.visible = false;
+  tank.add(m);
+  return { m, l, U };
+})();
+// your ship: a plain solid block, long side forward
+const me = (() => {
+  const g = new T.BoxGeometry(...MYSIZE),
+    U = { uT: { value: new T.Vector3() } },
+    m = new T.Mesh(
+      g,
+      new T.ShaderMaterial({
+        uniforms: U,
+        vertexShader:
+          'varying vec3 wp,ln;void main(){ln=normal;vec4 w=modelMatrix*vec4(position,1.);wp=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
+        // the front face is brightest, the engine face darkest
+        fragmentShader:
+          'uniform vec3 uT;varying vec3 wp,ln;void main(){vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));float l=.3+.35*max(0.,dot(n,normalize(vec3(.35,.8,.45))))+.15*max(0.,dot(n,normalize(vec3(-.6,-.2,.5))));if(ln.x>.5)l=1.;if(ln.x<-.5)l=.16;gl_FragColor=vec4(uT*l,1.);}',
+      }),
+    ),
+    l = new T.LineSegments(
+      new T.EdgesGeometry(g),
+      new T.LineBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false }),
+    );
+  m.add(l);
+  m.matrixAutoUpdate = false;
+  m.frustumCulled = l.frustumCulled = false;
   tank.add(m);
   return { m, l, U };
 })();
@@ -1971,9 +1997,6 @@ function draw() {
   let A = cr(nose, Math.abs(nose[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]);
   A = mul(A, 1 / L3(A));
   const B = cr(nose, A),
-    z = 0.0028 * k,
-    tip = mul(nose, 11 * z),
-    tail = mul(nose, -4 * z),
     sa = w.over ? 0.35 : 1,
     hl = w.hull ?? 1,
     SHIPC = [1, 0.8, 0.46], // a shade brighter than the rocks, so you can always find yourself
@@ -1984,24 +2007,19 @@ function draw() {
           ? INK.map((v, i) => v + ((SHIPC[i] - v) * (hl - 0.45)) / 0.4)
           : RED.map((v, i) => v + ((INK[i] - v) * hl) / 0.45),
     fk = hl < 0.5 && Math.random() < 0.25 * (1 - hl) ? 0.35 : 1;
-  for (const [d, m] of [
-    [A, 5],
-    [B, 3],
-    [A, -5],
-    [B, -3],
-  ]) {
-    const f = mad(mul(nose, -7 * z), d, m * z);
-    ink.add(tip, f, HC, sa * fk, 2.3 + (1 - hl) * 0.6);
-    ink.add(f, tail, HC, sa * fk, 2.3 + (1 - hl) * 0.6);
-  }
+  // prettier-ignore
+  me.m.matrix.set(nose[0], A[0], B[0], 0, nose[1], A[1], B[1], 0, nose[2], A[2], B[2], 0, 0, 0, 0, 1);
+  me.m.matrixWorldNeedsUpdate = true;
+  me.U.uT.value.set(...HC).multiplyScalar(sa * fk);
+  me.l.material.color.setRGB(...HC).multiplyScalar(sa * fk);
   {
     const n = w.over ? 0 : Math.min(1, (acc / K.sa) * 1.15) ** 0.6;
     glowing += (n - glowing) * (n > glowing ? 0.3 : 0.07);
     bloom.visible = glowing > 0.02;
     if (bloom.visible) {
-      const size = (0.035 + 0.2 * glowing) * (0.95 + 0.1 * Math.random());
+      const size = (0.012 + 0.07 * glowing) * Math.max(0.5, zoom / 0.0155) * (0.95 + 0.1 * Math.random());
       bloom.position
-        .copy(V(mul(nose, -8 * z)))
+        .copy(V(mul(nose, -0.5 * MYSIZE[0])))
         .multiplyScalar(zoom)
         .applyQuaternion(tank.quaternion)
         .add(SHIP);
@@ -2009,12 +2027,12 @@ function draw() {
       bloom.material.opacity = Math.min(1, 0.25 + glowing);
     }
   }
+  // braking: two short jets off the front corners
   if (!w.over && stop)
-    for (const [d, m] of [
-      [A, 2.5],
-      [A, -2.5],
-    ])
-      ink.add(mul(nose, 4 * z), mad(mad([0, 0, 0], nose, 12 * z + 0.03 * stop * k), d, m * 3 * z), PALE, 0.8, 2);
+    for (const m of [0.5, -0.5]) {
+      const c = mad(mul(nose, MYSIZE[0] / 2), A, m * MYSIZE[1]);
+      ink.add(c, mad(mad(c, nose, (0.2 + 0.9 * stop) * MYSIZE[0]), A, m * 0.5), PALE, 0.8, 1.4);
+    }
   if (boom) {
     const u = clock - boom.t,
       d = Math.min(u * 0.12, 0.07 + u * 0.03) * boom.k * k,
