@@ -472,7 +472,8 @@ const lamp = (() => {
     return o;
   };
   const fan = mk(I, false, T.Mesh),
-    rim = mk(J, true, T.LineSegments);
+    rim = mk(J, true, T.LineSegments),
+    one = mk([0, 1], true, T.LineSegments);
   const half = FOE.half;
   return {
     fan,
@@ -481,6 +482,7 @@ const lamp = (() => {
       const rel = (p) => sub(p, w.s.p);
       const on = !!e && !w.over && !!e.light && L3(rel(e.p)) < 900;
       fan.visible = rim.visible = on && !e.lock;
+      one.visible = on && !!e.lock;
       RU.uBeam.value.w = 0;
       if (!on) return;
       // it has you: the cone goes, and a single ray runs from it to you, or to the rock you just put in the way
@@ -488,8 +490,14 @@ const lamp = (() => {
         const d = sub(w.s.p, e.p),
           R = L3(d) || 1,
           u = mul(d, 1 / R),
-          a = rel(e.p);
-        ink.add(a, mad(a, u, ray(w, e.p, u, R)), RED, 1, 2.4);
+          a = rel(e.p),
+          m = ray(w, e.p, u, R);
+        P.set(a, 0);
+        P.set(mad(a, u, m), 3);
+        U[0] = 0;
+        U[2] = m;
+        at.needsUpdate = au2.needsUpdate = true;
+        Un.uA.value = 1.6;
         return;
       }
       const n = e.look,
@@ -2234,20 +2242,6 @@ function sound() {
     o.start();
     return o;
   });
-  au.lockG = c.createGain();
-  au.lockG.gain.value = 0;
-  au.lockG.connect(vol);
-  au.lockOn = false;
-  au.lockO = [0.75, 0.2].map((v, i) => {
-    const o = c.createOscillator(),
-      q = c.createGain();
-    o.type = i ? 'sine' : 'triangle';
-    o.frequency.value = 980 * (i + 1);
-    q.gain.value = v;
-    o.connect(q).connect(au.lockG);
-    o.start();
-    return o;
-  });
   // the searchlight: a mains-like rasp, from where the hunter is
   const zp = c.createPanner(),
     zf = c.createBiquadFilter(),
@@ -2569,28 +2563,12 @@ function hear() {
     L.setPosition(p.x, p.y, p.z);
     L.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z);
   }
-  // missile lock: one hard, steady tone for as long as it has you
-  {
-    const on = !!w.foe?.lock && !w.over;
-    if (on !== au.lockOn) {
-      au.lockOn = on;
-      const t = au.c.currentTime;
-      au.lockG.gain.cancelScheduledValues(t);
-      au.lockG.gain.setTargetAtTime(on ? 0.2 : 0, t, on ? 0.008 : 0.05);
-      if (on)
-        for (const [i, o] of au.lockO.entries()) {
-          o.frequency.cancelScheduledValues(t);
-          o.frequency.setValueAtTime([620, 1240][i], t);
-          o.frequency.exponentialRampToValueAtTime([980, 1960][i], t + 0.09);
-        }
-    }
-  }
   // its searchlight: a buzz that swells and climbs as the beam swings toward you, dulled when a rock is in the way
   {
     const e = w.foe,
       z = au.zap,
-      on = e && !w.over && e.light && !e.lock && e.R < FOE.sight * 1.4,
-      n = on ? Math.pow(Math.max(0, 1 - e.off / 0.9), 2) : 0,
+      on = e && !w.over && e.light && e.R < FOE.sight * 1.4,
+      n = on ? (e.lock ? 1 : Math.pow(Math.max(0, 1 - e.off / 0.9), 2)) : 0,
       c = on ? (e.open ? 1 : 0.45) : 0;
     set(z.g.gain, on ? (0.06 + 0.5 * n) * c * Math.min(1, 1.5 - e.R / (FOE.sight * 1.4)) : 0, 0.06);
     set(z.f.frequency, (e?.open ? 320 : 170) + (e?.open ? 1900 : 250) * n, 0.06);

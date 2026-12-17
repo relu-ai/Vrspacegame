@@ -85,6 +85,20 @@ def it_hears_you_only_if_you_move_as_its_pulse_passes(h):
     h.button('right', 'trigger', 0)
 
 
+def while_hunting_it_hears_thrust_without_pulses_then_pulses_again(h):
+    h.wait(2000)
+    h.place_hunter(150)
+    h.js("Object.assign(G_.w.foe,{state:'seek',light:true,fix:.3,pinged:0,heardAt:G_.w.time,est:{p:[9e3,0,0],v:[0,0,0]}})")
+    h.button('right', 'trigger', 0.5)
+    h.until('G_.w.foe.fix>.45||G_.w.foe.lock', 60)
+    assert h.js("G_.w.foe.state=='seek'&&G_.w.foe.pinged<1"), 'it should not pulse while hunting'
+    h.button('right', 'trigger', 0)
+    h.wait(2500)
+    h.js("(e=>{e.look=e.p.map((x,i)=>(x-G_.w.s.p[i])/e.R)})(G_.w.foe)")  # beam turned away
+    h.js("Object.assign(G_.w.foe,{lock:false,light:false,heardAt:-1e9,seen:-1e9});G_.w.s.sig=G_.w.s.glow=0;window.N=G_.w.time")
+    h.until("G_.w.foe.state=='patrol'&&G_.w.foe.pinged>=N", 30)
+
+
 def hunter_kills_a_noisy_ship_then_you_fly_again(h):
     h.wait(2000)
     h.place_hunter(130, quiet=False)
@@ -103,6 +117,7 @@ TESTS = [
     searchlight_spots_in_the_open_but_not_through_rock,
     nuke_breaks_rocks_and_kills_up_close,
     it_hears_you_only_if_you_move_as_its_pulse_passes,
+    while_hunting_it_hears_thrust_without_pulses_then_pulses_again,
     hunter_kills_a_noisy_ship_then_you_fly_again,
 ]
 

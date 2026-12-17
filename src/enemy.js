@@ -32,10 +32,11 @@ const unit = (a) => {
 const FOE = {
   bold: true, // never hides or goes dark. Set false for the stealthy hunter
   salvo: 2, // torpedoes allowed in the air at once
-  beat: 27, // sim seconds between its pulses on patrol
-  beat2: 20, // and while seeking
+  beat: 21, // sim seconds between its pulses on patrol, give or take a fifth
   wave: 64, // how fast a pulse travels
-  window: 0.9, // sim seconds you have to hold still as it passes
+  window: 1.4, // sim seconds you have to hold still as it passes
+  heat: 1.5, // how much better than yours its hearing is for engines while it hunts
+  muffle: 0.6, // how much of that range is left when a rock is in the way
   start: 340, // arrives about this far away
   far: 1100, // gives up beyond this once the trail is cold
   cold: 1500, // sim seconds without contact before it gives up
@@ -49,7 +50,7 @@ const FOE = {
   half: 0.07, // half-angle of the searchlight, radians
   sweep: 0.3, // fastest it turns the light while searching, radians per sim second
   hold: 2.2, // sim seconds it holds its laser on you before firing
-  patience: 75, // sim seconds it keeps seeking without a sound or a glimpse
+  patience: 60, // sim seconds it keeps seeking without a sound or a glimpse
   tubes: 1e9,
 };
 function arrive(w, D = FOE.start + (w.rnd() - 0.5) * 70) {
@@ -89,6 +90,7 @@ function arrive(w, D = FOE.start + (w.rnd() - 0.5) * 70) {
     look: unit(flat(any(r), [0, 1, 0])),
     lock: false,
     light: false,
+    beat: 0,
     spot: 0,
     spread: 0.8,
     fix: 0.1,
@@ -100,7 +102,7 @@ function arrive(w, D = FOE.start + (w.rnd() - 0.5) * 70) {
     heardAt: w.time - 20,
   });
 }
-// ---------- hearing: your pulses, and your engine if it is burning as one of its own pulses washes over you. Between pulses it is deaf. It gets a rough place, and how rough decides how widely it searches
+// ---------- hearing: your pulses, and your engine if it is burning as one of its own pulses washes over you. On patrol it is deaf between pulses. Once it hunts it listens all the time. It gets a rough place, and how rough decides how widely it searches
 // `fix` runs from 0, no idea, to 1, knows exactly. Its mistake is one steady offset that shrinks, so the light closes in
 function hear(w, e, fix) {
   const d = sub(w.s.p, e.p),
@@ -116,6 +118,8 @@ function hear(w, e, fix) {
   e.spread = Math.max(0.045, 0.6 * miss);
   e.q = Math.max(e.q, 0.35);
 }
+// how far an engine carries to it while it hunts
+const carries = (sig) => 300 * Math.sqrt(sig) + seenFrom(sig) * FOE.heat;
 function listen(w, e) {
   const q = e.wave;
   if (!q) return;
@@ -143,7 +147,12 @@ function track(w, e, dt) {
   e.open = open;
   e.R = R;
   // sound
-  e.fix = Math.max(0, e.fix - dt / 60);
+  const reach = carries(s.sig || 0) * (open ? 1 : FOE.muffle);
+  e.hears = e.state === 'seek' && !w.over && !e.lock && (s.sig || 0) > 0.05 && R < reach && !dazzled(w, e.p, s.p);
+  if (e.hears) {
+    const best = open ? 1 : 0.85;
+    hear(w, e, Math.max(e.fix, Math.min(best, e.fix + (best - e.fix) * dt * (0.04 + 0.13 * (1 - R / reach)) + dt * 0.012)));
+  } else e.fix = Math.max(0, e.fix - dt / 30);
   listen(w, e);
   // light
   const off = Math.acos(Math.max(-1, Math.min(1, dot3(e.look, u))));
@@ -227,6 +236,7 @@ function shaken(w, e) {
 }
 function ping(w, e) {
   e.pinged = w.time;
+  e.beat = FOE.beat * (0.8 + 0.4 * w.rnd());
   e.from = [...e.p];
   e.log.ping = (e.log.ping || 0) + 1;
   w.ev.push('foeping');
@@ -278,6 +288,7 @@ function shoot(w, e, u, R, q, min, hold = 5.5) {
     (FOE.bold ? R < FOE.scan || e.q > q : e.q > q) &&
     R > (FOE.bold ? 6 : min) &&
     R < 620 &&
+    e.tubes > 0 &&
     flying(w) < FOE.salvo &&
     w.time > e.cool &&
     !w.over &&
@@ -305,6 +316,7 @@ function shoot(w, e, u, R, q, min, hold = 5.5) {
       gone < 30 &&
       R > 55 &&
       R < 340 &&
+      e.tubes > 0 &&
       flying(w) < FOE.salvo &&
       w.time > e.cool &&
       !w.over &&
@@ -367,7 +379,7 @@ function prowl(w, e, dt, u, R) {
       e.goal = null;
       e.light = false;
       go(w, e, 'patrol', 1e9);
-      e.pinged = w.time + 12; // it moves off before it pulses again
+      e.pinged = -1e9; // straight back to pulsing
       return 0.6;
     }
     const see = clear(w, e.p, e.est.p);
@@ -548,7 +560,7 @@ function hunt(w, dt) {
   else e.thr = 0;
   helm(e, dt, e.aim, e.thr, e.stop, 'Mixed');
   glow(e, e.stop, dt);
-  if (FOE.bold && !w.over && !e.lock && w.time - e.pinged > (e.state === 'patrol' ? FOE.beat : FOE.beat2)) ping(w, e);
+  if (FOE.bold && !w.over && e.state === 'patrol' && w.time - e.pinged > e.beat) ping(w, e);
   push(e.p, e.v, dt);
   push(e.v, e.a, dt);
   if (bounce(w, e)) e.log.bump = (e.log.bump || 0) + 1;

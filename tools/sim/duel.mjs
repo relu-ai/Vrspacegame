@@ -34,6 +34,7 @@ ALL['coast, small turn each minute'] = () => ({ thr: 0.84, scan: 0, once: 16, nu
 ALL['uses cover, silent'] = () => ({ thr: 0.6, scan: 0, duty: 0.3, cover: 1 });
 ALL['uses cover, scanning'] = () => ({ thr: 0.5, scan: 1, cover: 1 });
 ALL['hides from the light'] = () => ({ thr: 0.35, scan: 0, duty: 0.35, cover: 1, wary: 1 });
+ALL['freezes, and goes quiet when hunted'] = () => ({ thr: 0.5, scan: 0, freeze: 1, hush: 1 });
 ALL['freezes for each pulse'] = () => ({ thr: 0.5, scan: 0, freeze: 1 });
 const only = process.argv[5],
   bots = Object.fromEntries(Object.entries(ALL).filter(([k]) => !only || k.includes(only)));
@@ -126,6 +127,7 @@ for (const n in bots) {
             }
           }
         }
+      if (b.hush && w.foe?.light) thr = 0;
       if (b.freeze && w.foe?.wave && w.time - w.foe.wave.t > L3(sub(w.s.p, w.foe.wave.p)) / 64 - 2) thr = 0;
       S.helm(w.s, h, aim, thr, 0, 'Mixed', w.strain, w.out > 0);
       S.step(w, h);
