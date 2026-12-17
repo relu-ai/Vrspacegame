@@ -44,6 +44,20 @@ def hunter_pulse_is_heard(h):
     h.shot('hunter-pulse')
 
 
+def searchlight_spots_in_the_open_but_not_through_rock(h):
+    h.wait(2000)
+    h.place_hunter(120)
+    # held on you by hand, first with a rock in the way
+    h.js("""(()=>{const w=G_.w,e=w.foe,k={...w.rocks[0],p:w.s.p.map((v,i)=>v+(e.p[i]-v)*.5),v:[0,0,0],r:9};
+      (w.loose??=[]).push(k);window.K=k;window.I=setInterval(()=>{const w=G_.w,e=w.foe;k.p=w.s.p.map((v,i)=>v+(e.p[i]-v)*.5);
+      const d=w.s.p.map((v,i)=>v-e.p[i]),m=Math.hypot(...d);e.look=d.map(x=>x/m);e.est={p:[...w.s.p],v:[0,0,0]};e.heardAt=w.time;e.spread=.001},10)})()""")
+    h.wait(4000)
+    assert not h.js('G_.w.foe.lock'), 'spotted through a rock'
+    h.js('G_.w.loose=G_.w.loose.filter(k=>k!==K)')
+    h.until('G_.w.foe.lock', 30)
+    h.shot('spotted')
+
+
 def nuke_breaks_rocks_and_kills_up_close(h):
     h.wait(2000)
     h.js("(()=>{const w=G_.w;w.t.p=w.s.p.map((x,i)=>x+[0,15,-60][i]);w.t.state='gone';G_.burst(w,null)})()")
@@ -58,7 +72,7 @@ def nuke_breaks_rocks_and_kills_up_close(h):
 def hunter_kills_a_sitting_duck_then_you_fly_again(h):
     h.wait(2000)
     h.place_hunter(130, quiet=False)
-    h.until("G_.w.ts&&G_.w.ts.length>0", 60)
+    h.until("G_.w.ts&&G_.w.ts.length>0", 180)
     h.until('(G_.au.counts||0)>0', 90)  # it commits, and you hear the countdown
     h.until("G_.w.over==='hit'", 120)
     h.until('!G_.w.over', 60)
@@ -69,6 +83,7 @@ TESTS = [
     scan_is_one_pulse_with_a_cooldown,
     scan_identifies_the_hunter_then_times_out,
     hunter_pulse_is_heard,
+    searchlight_spots_in_the_open_but_not_through_rock,
     nuke_breaks_rocks_and_kills_up_close,
     hunter_kills_a_sitting_duck_then_you_fly_again,
 ]

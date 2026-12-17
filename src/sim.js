@@ -171,6 +171,29 @@ function clear(w, a, b) {
   }
   return true;
 }
+// how far a ray gets before rock or dust stops it. `loose` is the list of moving rocks worth testing
+function ray(w, a, u, max, loose = w.loose || []) {
+  let best = max;
+  const test = (k, r) => {
+    const e = sub(k.p, a),
+      t = dot3(e, u);
+    if (t < 0 || t - r > best) return;
+    const m2 = dot3(e, e) - t * t;
+    if (m2 < r * r) best = Math.min(best, Math.max(0, t - Math.sqrt(r * r - m2)));
+  };
+  for (const k of loose) test(k, k.r);
+  for (const c of w.clouds || []) test(c, haze(w, c) * 0.6);
+  let last = '';
+  for (let t = 0; t < best; t += CELL * 0.45) {
+    const c = [0, 1, 2].map((i) => Math.round((a[i] + u[i] * t) / CELL)),
+      id = key(c[0], c[1], c[2]);
+    if (id === last) continue;
+    last = id;
+    const k = rockAt(w, c[0], c[1], c[2]);
+    if (k) test(k, k.r);
+  }
+  return best;
+}
 // ---------- sensing, the same for everyone. Thrust is heat, and the glow takes a while to fade
 // The pilot: force held over `limit` drains a reserve at `drain`, it refills at `back`, and vision fades back over `fade`.
 const GEE = { lag: 2, base: 7, limit: 1.2, drain: 2.2, back: 0.7, hold: 0.1, fade: 3.2 };
@@ -865,6 +888,7 @@ export {
   step,
   near,
   clear,
+  ray,
   glow,
   seenFrom,
   burn,

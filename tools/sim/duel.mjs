@@ -33,6 +33,7 @@ ALL['one burn, then coast dark'] = () => ({ thr: 0.84, scan: 0, once: 16 });
 ALL['coast, small turn each minute'] = () => ({ thr: 0.84, scan: 0, once: 16, nudge: 1 });
 ALL['uses cover, silent'] = () => ({ thr: 0.6, scan: 0, duty: 0.3, cover: 1 });
 ALL['uses cover, scanning'] = () => ({ thr: 0.5, scan: 1, cover: 1 });
+ALL['hides from the light'] = () => ({ thr: 0.35, scan: 0, duty: 0.35, cover: 1, wary: 1 });
 const only = process.argv[5],
   bots = Object.fromEntries(Object.entries(ALL).filter(([k]) => !only || k.includes(only)));
 for (const n in bots) {
@@ -82,7 +83,12 @@ for (const n in bots) {
       }
       let hid = false;
       if (b.cover) {
-        const f = w.t.state === 'live' ? w.t.p : w.foe?.paint > 0 && w.foe.open ? w.foe.p : null;
+        const f =
+          w.t.state === 'live'
+            ? w.t.p
+            : w.foe?.open && (w.foe.lock || (b.wary && w.foe.off < 0.3 && w.foe.R < 440))
+              ? w.foe.p
+              : null;
         if (f) ((b.hide = w.time + 14), (b.from = f));
         if (w.time < (b.hide || 0)) {
           const from = w.t.state === 'live' ? w.t.p : w.foe?.p || b.from;
@@ -151,6 +157,7 @@ for (const n in bots) {
     add('see', seeT / w.time);
     add('bump', w.foe?.log.bump || 0);
     add('dust', w.foe?.log.dust || 0);
+    add('spt', w.foe?.log.spotted || 0);
     add('smash', w.dead?.size || 0);
     add('flush', w.foe?.log.flush || 0);
     add('gone', w.foe ? 0 : 1);
@@ -186,7 +193,7 @@ for (const n in bots) {
     avg('flush').toFixed(1),
     'dust',
     avg('dust').toFixed(1),
-    'smashed',
+    'spotted', avg('spt').toFixed(1), 'smashed',
     avg('smash').toFixed(1),
     'lost',
     avg('gone').toFixed(2),

@@ -20,6 +20,7 @@ import {
   revive,
   step,
   clear,
+  ray,
   helm,
   haze,
   DUST,
@@ -28,7 +29,7 @@ import {
   burst,
   fill,
 } from './sim.js';
-import { arrive, hunt } from './enemy.js';
+import { arrive, hunt, FOE } from './enemy.js';
 const TAU = Math.PI * 2,
   V = (a) => new T.Vector3(a[0], a[1], a[2]),
   fib = (n) =>
@@ -309,14 +310,18 @@ const RU = {
     uEye: { value: new T.Vector3() },
     uFoe: { value: new T.Vector4(0, 0, 0, -1) },
     uNuke: { value: new T.Vector4() },
+    uBeam: { value: new T.Vector4() },
+    modelMatrixF: { value: tank.matrixWorld },
+    uBeamD: { value: new T.Vector4(0, 0, 1, 1) },
+    uOcc: { value: Array.from({ length: 8 }, () => new T.Vector4()) },
     ...clip,
     uSeen: { value: seenTex },
     uFront: { value: 0 },
     uCycle: { value: 0 },
     uDim: { value: 1 },
   },
-  INST = `uniform vec4 uFoe;varying float fgone;uniform sampler2D uSeen;uniform float uFront,uCycle;float lamp(float d,float k){return max(k,.85*(1.-smoothstep(100.,150.,d)));}attribute float f;attribute vec3 iP;attribute vec4 iQ;attribute vec4 iK;varying vec3 wp;varying float d,vis,hot,far;
- vec3 place(){vec3 v=position*iK.x;v+=2.*cross(iQ.xyz,cross(iQ.xyz,v)+iQ.w*v);vec3 p=v+iP;d=length(p);fgone=uFoe.w>0.?uFoe.w-distance(p,uFoe.xyz):-999.;float s=iK.y<0.?-iK.y:texelFetch(uSeen,ivec2(int(f+.5),int(iK.y+.5)),0).r;vis=s<uCycle-.5||(s<uCycle+.5&&d<uFront)?1.:0.;hot=iK.z;far=(1.-smoothstep(230.,330.,d))*mix(.13,1.,exp(-max(0.,d-45.)/75.));wp=(modelMatrix*vec4(p,1.)).xyz;return wp;}`;
+  INST = `uniform vec4 uFoe;varying vec3 tp;varying float fgone;uniform sampler2D uSeen;uniform float uFront,uCycle;float lamp(float d,float k){return max(k,.85*(1.-smoothstep(100.,150.,d)));}attribute float f;attribute vec3 iP;attribute vec4 iQ;attribute vec4 iK;varying vec3 wp;varying float d,vis,hot,far;
+ vec3 place(){vec3 v=position*iK.x;v+=2.*cross(iQ.xyz,cross(iQ.xyz,v)+iQ.w*v);vec3 p=v+iP;tp=p;d=length(p);fgone=uFoe.w>0.?uFoe.w-distance(p,uFoe.xyz):-999.;float s=iK.y<0.?-iK.y:texelFetch(uSeen,ivec2(int(f+.5),int(iK.y+.5)),0).r;vis=s<uCycle-.5||(s<uCycle+.5&&d<uFront)?1.:0.;hot=iK.z;far=(1.-smoothstep(230.,330.,d))*mix(.13,1.,exp(-max(0.,d-45.)/75.));wp=(modelMatrix*vec4(p,1.)).xyz;return wp;}`;
 // a closed dark hull, so you never see the inside or the far side
 const solid = new T.ShaderMaterial({
   uniforms: RU,
@@ -329,11 +334,15 @@ const solid = new T.ShaderMaterial({
     'attribute float h;varying float k,born;void main(){k=h;born=iK.w;gl_Position=projectionMatrix*viewMatrix*vec4(place(),1.);}',
   fragmentShader:
     FADE +
-    `uniform vec4 uNuke;varying float fgone;uniform float uFront,uDim;varying vec3 wp;varying float d,vis,hot,far,k,born;float uFoeD(float g){float f=fract(g*1.1);return smoothstep(.5,.72,f)*(1.-smoothstep(.85,1.,f));}void main(){float e=edge(wp)*smoothstep(0.,.06,far),nearEye=length(wp-cameraPosition);if((born>.5&&d>uFront)||e<.02||nearEye<.2+.16*fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5))discard;
+    `uniform vec4 uNuke,uBeam,uBeamD,uOcc[8];varying vec3 tp;uniform mat4 modelMatrixF;varying float fgone;uniform float uFront,uDim;varying vec3 wp;varying float d,vis,hot,far,k,born;float uFoeD(float g){float f=fract(g*1.1);return smoothstep(.5,.72,f)*(1.-smoothstep(.85,1.,f));}void main(){float e=edge(wp)*smoothstep(0.,.06,far),nearEye=length(wp-cameraPosition);if((born>.5&&d>uFront)||e<.02||nearEye<.2+.16*fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5))discard;
     vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));float lit=step(0.,dot(n,uC-wp)),gone=uFront-d;vec3 c=mix(vec3(.032,.022,.014),vec3(.115,.072,.036),clamp(k,0.,1.)*vis)*max(uDim,.85*(1.-smoothstep(100.,150.,d)));
     // the front: a hard bright edge, then contour lines trailing behind it
     float lead=exp(-abs(gone)*1.7),tail=gone>0.?exp(-gone/11.):0.,lines=smoothstep(.55,.75,fract(d*1.35))*(1.-smoothstep(.85,1.,fract(d*1.35)));c+=lit*(vec3(1.,.78,.45)*lead*.9+vec3(.9,.42,.08)*tail*(.16+.75*lines));
-    if(fgone>-4.&&fgone<70.){float d2=uFoeD(fgone),L2=exp(-abs(fgone)*1.2),T2=fgone>0.?exp(-fgone/12.):0.;c+=vec3(1.,.4,.68)*L2*.95+vec3(.85,.16,.42)*T2*(.2+.8*d2);}\n    if(uNuke.w>.004){vec3 q=uNuke.xyz-wp;float m=length(q),s=dot(n,uC-wp)<0.&&dot(n,cameraPosition-wp)<0.?-1.:1.;if(dot(n,cameraPosition-wp)<0.)n=-n;c+=vec3(1.,.96,.9)*uNuke.w*max(0.,dot(n,q/m))/(1.+m*m*2.2);}
+    if(fgone>-4.&&fgone<70.){float d2=uFoeD(fgone),L2=exp(-abs(fgone)*1.2),T2=fgone>0.?exp(-fgone/12.):0.;c+=vec3(1.,.4,.68)*L2*.95+vec3(.85,.16,.42)*T2*(.2+.8*d2);}
+    // its searchlight where it lands on rock, shadowed by whatever stands in front
+    if(uBeam.w>0.){vec3 q=tp-uBeam.xyz;float m=length(q);q/=m;float a=acos(clamp(dot(q,uBeamD.xyz),-1.,1.))/uBeamD.w;if(a<1.&&m<uBeam.w){float on=1.;for(int i=0;i<8;i++){vec4 o=uOcc[i];vec3 e=o.xyz-uBeam.xyz;float t=dot(e,q);if(o.w>0.&&t>0.&&t<m&&distance(tp,o.xyz)>o.w*1.35&&length(e-q*t)<o.w*.97)on=0.;}
+      vec3 l=normalize((modelMatrixF*vec4(uBeam.xyz,1.)).xyz-wp),nn=dot(n,cameraPosition-wp)<0.?-n:n;float g=max(0.,dot(nn,l));c+=on*smoothstep(0.,.12,g)*vec3(1.,.3,.55)*(.28+.5*g+.75*smoothstep(.82,.97,a))*(1.-.5*m/uBeam.w);}}
+    if(uNuke.w>.004){vec3 q=uNuke.xyz-wp;float m=length(q),s=dot(n,uC-wp)<0.&&dot(n,cameraPosition-wp)<0.?-1.:1.;if(dot(n,cameraPosition-wp)<0.)n=-n;c+=vec3(1.,.96,.9)*uNuke.w*max(0.,dot(n,q/m))/(1.+m*m*2.2);}
     gl_FragColor=vec4((c+vec3(.2,.062,.01)*hot)*e+vec3(.016,.013,.03),1.);}`,
 });
 const wire = new T.ShaderMaterial({
@@ -417,6 +426,98 @@ for (const s of shapes) {
   ].map(([n, cap]) => Batch(s.L, wire, cap, Math.min(s.total, s.folds + 2 * n), 1));
   s.lod.push(Batch(s.far, solid, 260, 0, 0), Batch(s.rim, outline, 300, 0, 1));
 }
+// the hunter's searchlight: a thin cone of light, each ray cut short by the first rock it meets
+const lamp = (() => {
+  const N = 48,
+    P = new Float32Array((N + 1) * 3 * 3),
+    U = new Float32Array((N + 1) * 3 * 2),
+    I = [],
+    J = [];
+  // per ray: apex, where it stops, and the rim again for the bright line
+  for (let i = 0; i < N; i++) {
+    const j = (i + 1) % N;
+    I.push(i * 2, i * 2 + 1, j * 2 + 1);
+    if (i % 6 === 0) J.push(i * 2, i * 2 + 1);
+    J.push(i * 2 + 1, j * 2 + 1);
+  }
+  const at = new T.BufferAttribute(P, 3).setUsage(T.DynamicDrawUsage),
+    au2 = new T.BufferAttribute(U, 2).setUsage(T.DynamicDrawUsage),
+    Un = { ...clip, uA: { value: 0 }, uT: { value: 0 }, uK: { value: 0 } };
+  const mk = (ix, line, Cls) => {
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', at);
+    g.setAttribute('q', au2);
+    g.setIndex(ix);
+    const o = new Cls(
+      g,
+      new T.ShaderMaterial({
+        uniforms: Un,
+        transparent: true,
+        depthWrite: false,
+        side: T.DoubleSide,
+        blending: T.AdditiveBlending,
+        vertexShader:
+          'attribute vec2 q;varying vec2 k;varying vec3 wp;void main(){k=q;vec4 w=modelMatrix*vec4(position,1.);wp=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
+        fragmentShader:
+          FADE +
+          `uniform float uA,uT,uK;varying vec2 k;varying vec3 wp;void main(){float run=smoothstep(.0,.5,fract(k.x*.055-uT*1.6))*(1.-smoothstep(.5,1.,fract(k.x*.055-uT*1.6))),f=1.-.75*k.x/${FOE.sight}.;
+          float a=${line ? '.62' : '(.085+.07*run+.12*uK)'}*f*uA*smoothstep(.15,.5,length(wp-cameraPosition))*edge(wp);gl_FragColor=vec4(mix(vec3(1.,.32,.6),vec3(1.,.75,.88),uK*.6+${line ? '.25' : '0.'}),a);}`,
+      }),
+    );
+    o.frustumCulled = false;
+    o.renderOrder = 2;
+    o.visible = false;
+    tank.add(o);
+    return o;
+  };
+  const fan = mk(I, false, T.Mesh),
+    rim = mk(J, true, T.LineSegments);
+  let half = FOE.half;
+  return {
+    fan,
+    U: Un,
+    draw(e, dt) {
+      const rel = (p) => sub(p, w.s.p);
+      const on = !!e && !w.over && L3(rel(e.p)) < 900;
+      fan.visible = rim.visible = on;
+      RU.uBeam.value.w = 0;
+      if (!on) return;
+      half += ((e.lock ? 0.022 : FOE.half) - half) * (1 - Math.exp(-dt * 7));
+      const n = e.look,
+        o = rel(e.p),
+        A = unit3(cross3(n, Math.abs(n[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0])),
+        B = cross3(n, A),
+        near = [];
+      const lit = (k) => {
+        const d = sub(k.p, e.p),
+          m = L3(d);
+        return (
+          m < FOE.sight + k.r && dot3(d, n) > 0 && Math.acos(Math.min(1, dot3(d, n) / m)) < half + Math.asin(Math.min(1, k.r / m))
+        );
+      };
+      const loose = (w.loose || []).filter(lit);
+      for (let i = 0; i < N; i++) {
+        const a = (i / N) * Math.PI * 2,
+          u = unit3(mad(mad(n, A, Math.cos(a) * Math.tan(half)), B, Math.sin(a) * Math.tan(half))),
+          m = ray(w, e.p, u, FOE.sight, loose);
+        P.set(o, i * 6);
+        P.set(mad(o, u, m), i * 6 + 3);
+        U[i * 4] = 0;
+        U[i * 4 + 2] = m;
+      }
+      at.needsUpdate = au2.needsUpdate = true;
+      const K2 = e.lock ? 1 : Math.min(1, e.spot);
+      Un.uK.value += (K2 - Un.uK.value) * (1 - Math.exp(-dt * 12));
+      Un.uT.value = (Un.uT.value + dt) % 1000;
+      Un.uA.value = e.lock ? 0.85 + 0.3 * Math.sign(Math.sin(clock * 55)) : 1;
+      for (const k of w.rocks) if (lit(k)) near.push(k);
+      near.sort((a, b) => L3(sub(a.p, e.p)) - L3(sub(b.p, e.p)));
+      RU.uOcc.value.forEach((v, i) => (near[i] ? v.set(...rel(near[i].p), near[i].r) : v.set(0, 0, 0, 0)));
+      RU.uBeam.value.set(o[0], o[1], o[2], FOE.sight);
+      RU.uBeamD.value.set(n[0], n[1], n[2], half);
+    },
+  };
+})();
 const uPx = { value: 1 };
 function Dots(n, parent) {
   const p = new Float32Array(n * 3),
@@ -1225,6 +1326,13 @@ function event(x) {
     }
     return;
   }
+  if (x === 'spotted') {
+    if (au) {
+      tone(420, 0.28, 0.3, au.vol, 'sawtooth', 1500);
+      tone(90, 0.4, 0.4, au.vol, 'square', 60);
+    }
+    buzz(0.9, 220);
+  }
   if (x === 'paint') {
     paintAt = 0;
     return;
@@ -1681,6 +1789,7 @@ function draw() {
       heatL.intensity = 0.35 * b * fl;
     }
   });
+  lamp.draw(w.foe, 1 / 72);
   // the other ship, drawn where it really is, never smaller than you can make out
   flare.visible = false;
   const sp = w.spot,
@@ -2124,6 +2233,37 @@ function sound() {
     o.start();
     return o;
   });
+  // the searchlight: a mains-like rasp, from where the hunter is
+  const zp = c.createPanner(),
+    zf = c.createBiquadFilter(),
+    za = c.createGain(),
+    zg = c.createGain(),
+    zm = c.createOscillator(),
+    zd = c.createGain();
+  zp.panningModel = 'HRTF';
+  zp.rolloffFactor = 0;
+  zf.type = 'lowpass';
+  zf.Q.value = 2;
+  zf.frequency.value = 300;
+  za.gain.value = 0.6;
+  zg.gain.value = 0;
+  zm.type = 'square';
+  zm.frequency.value = 12;
+  zd.gain.value = 0.4;
+  zm.connect(zd).connect(za.gain);
+  zm.start();
+  zf.connect(za).connect(zg).connect(zp).connect(vol);
+  au.zap = { pan: zp, f: zf, g: zg, m: zm };
+  au.zap.o = [54, 54.8, 108.7].map((f) => {
+    const o = c.createOscillator(),
+      q = c.createGain();
+    o.type = 'sawtooth';
+    o.frequency.value = f;
+    q.gain.value = 0.3;
+    o.connect(q).connect(zf);
+    o.start();
+    return o;
+  });
 }
 function tone(f, len, gain, to, type = 'sine', f2 = f) {
   const c = au.c,
@@ -2238,7 +2378,8 @@ function chatter(n) {
   o.stop(t + 0.05);
   au.paints = (au.paints || 0) + 1;
 }
-let chat = 0;
+let chat = 0,
+  tingle = 0;
 function ding(h) {
   const c = au?.c;
   const n = Math.min(1, h.n / 0.12);
@@ -2446,6 +2587,30 @@ function hear() {
     paintAt = clock + Math.max(0.055, 0.15 - pt * 0.011);
     chatter(chat++);
     if (chat % 3 === 0) buzz(0.25, 25);
+  }
+  // its searchlight: a buzz that swells and climbs as the beam swings toward you, dulled when a rock is in the way
+  {
+    const e = w.foe,
+      z = au.zap,
+      on = e && !w.over && e.R < FOE.sight * 1.4,
+      n = on ? (e.lock ? 1 : Math.pow(Math.max(0, 1 - e.off / 0.9), 2)) : 0,
+      c = on ? (e.open ? 1 : 0.45) : 0;
+    set(z.g.gain, on ? (0.06 + 0.5 * n) * c * Math.min(1, 1.5 - e.R / (FOE.sight * 1.4)) : 0, 0.06);
+    set(z.f.frequency, (e?.open ? 320 : 170) + (e?.open ? 1900 : 250) * n, 0.06);
+    set(z.m.frequency, 11 + 17 * n, 0.08);
+    for (const [i, o] of z.o.entries()) set(o.frequency, [54, 54.8, 108.7][i] * (1 + 0.55 * n), 0.08);
+    if (on) {
+      const h = tank.localToWorld(V(sub(e.p, w.s.p)));
+      if (z.pan.positionX) {
+        z.pan.positionX.value = h.x;
+        z.pan.positionY.value = h.y;
+        z.pan.positionZ.value = h.z;
+      } else z.pan.setPosition(h.x, h.y, h.z);
+      if (e.open && !e.lock && e.off < FOE.half * 2 && clock >= tingle) {
+        tingle = clock + 0.07;
+        buzz(e.off < FOE.half ? 0.6 : 0.2, 45);
+      }
+    }
   }
   // the torpedo's drive: a howl you hear coming, rising as it closes
   {

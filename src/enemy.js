@@ -41,9 +41,14 @@ const FOE = {
   lose: 90,
   shoot: 0.66,
   ears: 1000, // hears your pulse this far
-  heat: 1.5, // how much better than yours its heat sensor is
-  eye: 80, // sees a cold ship this close
-  scan: 520, // range of its targeting beam
+  heat: 1.5, // how much better than yours its hearing is for engine heat
+  muffle: 0.5, // how much of that range is left when a rock is in the way
+  touch: 26, // this close it notices you without the beam
+  scan: 520, // range at which it can shoot, and at which its pulse finds an active ship
+  sight: 420, // reach of the searchlight
+  half: 0.07, // half-angle of the searchlight, radians
+  sweep: 0.3, // fastest it turns the light while searching, radians per sim second
+  dwell: 0.75, // how long the light must rest on you, at full reach, to spot you
   tubes: 1e9,
 };
 function arrive(w, D = FOE.start + (w.rnd() - 0.5) * 70) {
@@ -80,50 +85,100 @@ function arrive(w, D = FOE.start + (w.rnd() - 0.5) * 70) {
     log: {},
     born: w.time,
     heard1: w.pulsed,
+    look: unit(flat(any(r), [0, 1, 0])),
+    lock: false,
+    spot: 0,
+    spread: 0.8,
+    sweep: 0,
+    off: 3,
+    wide: 1,
+    lostAt: -1e9,
+    heardAt: w.time - 20,
+    noise: -1e9,
   });
 }
-// bearings only. Distance has to be earned by moving across, and slips away when the target turns or goes quiet
+// ---------- hearing: engine heat and pulses. It gets a rough place, and how rough decides how widely it searches
+function hear(w, e, err, spread) {
+  const d = sub(w.s.p, e.p),
+    R = L3(d) || 1;
+  e.est = {
+    p: mad(e.p, unit(mad(mul(d, 1 / R), any(w.rnd), err * (0.4 + 0.6 * w.rnd()))), R * (1 + (w.rnd() - 0.5) * 3 * err)),
+    v: mul(w.s.v, 0.6),
+  };
+  if (w.time - e.heardAt > 30 || spread < e.spread * 0.6) e.sweep = 0;
+  e.heardAt = w.time;
+  e.spread = spread;
+  e.q = Math.max(e.q, 0.35);
+  e.log.heard = (e.log.heard || 0) + 1;
+}
+// ---------- sight: one tight beam, swept like a searchlight. Rocks and dust stop it
 function track(w, e, dt) {
   const s = w.s,
     d = sub(s.p, e.p),
     R = L3(d) || 1,
     u = mul(d, 1 / R),
-    open = clear(w, e.p, s.p) && !dusty(w, e.p, s.p),
-    blind = dazzled(w, e.p, s.p);
-  const lit = w.time - (e.beam ?? -9) < 0.3 && R < FOE.scan;
-  e.sees =
-    open &&
-    !w.over &&
-    ((!blind && R < K.eye + (seenFrom(s.sig || 0) - K.eye) * FOE.heat) || (w.lidar && R < FOE.ears) || R < FOE.eye || lit);
-  if (lit && e.sees) {
-    e.q = Math.max(e.q, 0.97);
-    e.est = { p: [...s.p], v: [...s.v] };
-  }
+    open = clear(w, e.p, s.p) && !dusty(w, e.p, s.p);
   e.open = open;
   e.R = R;
-  const acc = e.pv ? mul(sub(s.v, e.pv), 1 / dt) : [0, 0, 0];
-  e.pv = [...s.v];
-  if (e.sees) {
-    if (w.time - e.seen > 60) {
-      e.bias = w.rnd() * 2 - 1;
-      e.slip = any(w.rnd);
+  // sound
+  const reach = (K.eye + (seenFrom(s.sig || 0) - K.eye) * FOE.heat) * (open ? 1 : FOE.muffle);
+  if (!w.over && !e.lock && (s.sig || 0) > 0.05 && R < reach && !dazzled(w, e.p, s.p) && w.time - e.noise > 9) {
+    e.noise = w.time;
+    const far = R / reach;
+    hear(w, e, 0.05 + 0.3 * far, 0.12 + 0.4 * far);
+  }
+  // light
+  const off = Math.acos(Math.max(-1, Math.min(1, dot3(e.look, u))));
+  e.off = off;
+  if (w.over) e.lock = false;
+  else if (e.lock) {
+    if (open && R < FOE.sight * 1.3) e.lostAt = w.time;
+    else if (w.time - e.lostAt > 1) {
+      e.lock = false;
+      e.spot = 0;
+      e.spread = 0.1;
+      e.sweep = 0;
+      e.heardAt = w.time;
+      w.ev.push('unlocked');
     }
+  } else {
+    const lit = open && ((off < FOE.half && R < FOE.sight) || R < FOE.touch);
+    e.spot = lit ? e.spot + dt / (FOE.dwell * (0.35 + (0.65 * R) / FOE.sight)) : Math.max(0, e.spot - dt / 2);
+    if (e.spot >= 1) {
+      e.lock = true;
+      e.lostAt = w.time;
+      e.log.spotted = (e.log.spotted || 0) + 1;
+      w.ev.push('spotted');
+    }
+  }
+  e.sees = e.lock && open;
+  if (e.sees) {
     e.seen = w.time;
-    const cross = L3(flat(sub(s.v, e.v), u)) / R,
-      jink = Math.min(1.5, L3(flat(acc, unit(s.v))) / K.sa);
-    if (R < 260) e.q += dt / (R < 130 ? 4 : 9);
-    e.q += ((dt / FOE.gain) * (0.2 + 0.8 * Math.min(1, cross / 0.013))) / (1 + 5 * jink) - (dt * jink) / 9;
-    e.q = Math.max(0.02, Math.min(1, e.q));
-    const k = 1 - Math.exp(-dt / (3 + 9 * (1 - e.q)));
-    e.est.p = mad(e.p, u, R * (1 + 0.65 * e.bias * (1 - e.q)));
-    const off = (L3(s.v) * 0.7 + 1) * (1 - e.q);
-    e.est.v = e.est.v.map((v, i) => v + (s.v[i] + (e.slip?.[i] || 0) * off - v) * k);
+    e.q = 1;
+    e.est = { p: [...s.p], v: [...s.v] };
   } else {
     e.q = Math.max(0, e.q - dt / FOE.lose);
     push(e.est.p, e.est.v, dt);
     if (w.rnd() < dt / 6) push(e.est.v, any(w.rnd), 0.3);
     e.est.v = mul(e.est.v, Math.exp(-0.012 * dt));
   }
+  // where the light points: on you, or weaving across the place it last heard something, wider as that goes stale
+  const c = unit(sub(e.est.p, e.p));
+  let goal = c,
+    rate = 0.9;
+  if (!e.lock) {
+    e.sweep += dt;
+    const sp = Math.min(1.15, e.spread * (1 + (w.time - e.heardAt) / 45)),
+      f = Math.min(0.42, 0.11 / sp + 0.16),
+      a = unit(flat(Math.abs(c[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0], c)),
+      b = [c[1] * a[2] - c[2] * a[1], c[2] * a[0] - c[0] * a[2], c[0] * a[1] - c[1] * a[0]];
+    goal = unit(mad(mad(c, b, sp * Math.sin(e.sweep * f)), a, sp * 0.75 * Math.sin(e.sweep * f * 0.271 + e.bias)));
+    rate = FOE.sweep;
+    e.wide = sp;
+  }
+  const g = Math.acos(Math.max(-1, Math.min(1, dot3(e.look, goal))));
+  e.look =
+    g <= rate * dt || g < 1e-4 ? goal : unit(mad(e.look, unit(g > 3.1 ? any(w.rnd) : flat(goal, e.look)), Math.tan(rate * dt)));
 }
 function shaken(w, e) {
   const c = w.clouds?.at(-1);
@@ -131,6 +186,11 @@ function shaken(w, e) {
   c.told = true;
   if (L3(sub(c.p, w.s.p)) > 75) return;
   e.q = Math.min(e.q, 0.2);
+  e.lock = false;
+  e.spot = 0;
+  e.spread = 0.7;
+  e.sweep = 0;
+  e.heardAt = w.time - 6;
   e.paint = 0;
   e.slip = any(w.rnd);
   push(e.est.v, any(w.rnd), 1.6);
@@ -152,9 +212,9 @@ function ping(w, e) {
     ((e.open && e.R < (!FOE.bold || w.lidar || (w.s.sig || 0) > 0.08 ? FOE.scan : FOE.cold2)) ||
       (w.time - (w.pulsed ?? -99) < 25 && e.R < FOE.scan))
   ) {
-    e.q = Math.max(e.q, 0.9);
-    e.est = { p: [...w.s.p], v: [...w.s.v] };
-    e.seen = w.time;
+    // an engine or a recent pulse rings back clearly, a cold hull barely
+    const loud = (w.s.sig || 0) > 0.08 || w.time - (w.pulsed ?? -99) < 25;
+    if (!e.lock) hear(w, e, loud ? 0.12 : 0.3, loud ? 0.22 : 0.55);
   }
 }
 const go = (w, e, state, len) => {
@@ -256,7 +316,7 @@ function decide(w, e, dt) {
     d = sub(e.est.p, e.p),
     R = L3(d) || 1,
     u = mul(d, 1 / R),
-    fresh = w.time - e.seen;
+    fresh = w.time - Math.max(e.seen, e.heardAt);
   let hard = 0.8;
   e.dt = dt;
   if (e.aimedAt !== undefined && w.time - e.aimedAt > 0.2) e.paint = Math.max(0, e.paint - dt * 0.45);
@@ -364,7 +424,13 @@ function decide(w, e, dt) {
     e.burning = false;
     e.drift = w.time + (far ? 6 : 10) + w.rnd() * (far ? 4 : 9);
   }
-  const goal = e.burning ? mul(dv, 1 / m) : w.time - e.seen < 60 || e.q > 0.05 ? u : L3(e.v) > 1 ? unit(e.v) : e.nose,
+  const goal = e.burning
+      ? mul(dv, 1 / m)
+      : w.time - Math.max(e.seen, e.heardAt) < 60 || e.q > 0.05
+        ? u
+        : L3(e.v) > 1
+          ? unit(e.v)
+          : e.nose,
     c = Math.max(-1, Math.min(1, dot3(e.aim, goal))),
     g = Math.acos(c),
     rate = (e.burning ? (e.dodge ? 0.45 : 0.32) : 0.26) * dt;
@@ -387,11 +453,8 @@ function hunt(w, dt) {
   track(w, e, dt);
   if (w.pulsed !== e.heard1) {
     e.heard1 = w.pulsed;
-    if (w.pulsed !== undefined && !e.open && e.R < FOE.ears && !w.over) {
-      const d = sub(w.s.p, e.p);
-      e.est = { p: [...w.s.p], v: [...w.s.v] };
-      e.q = Math.max(e.q, 0.7);
-      e.seen = Math.max(e.seen, w.time - 12);
+    if (w.pulsed !== undefined && e.R < FOE.ears && !w.over && !e.lock) {
+      hear(w, e, 0.04, 0.12);
       if (e.state !== 'tail') go(w, e, 'stalk', 1e9);
     }
   }
@@ -405,7 +468,7 @@ function hunt(w, dt) {
   push(e.v, e.a, dt);
   if (bounce(w, e)) e.log.bump = (e.log.bump || 0) + 1;
   // shaken off for good
-  const quiet = w.time - Math.max(e.seen, e.born);
+  const quiet = w.time - Math.max(e.seen, e.heardAt, e.born);
   if ((e.R > FOE.far && quiet > 60) || quiet > FOE.cold) {
     e.gone += dt;
     if (e.gone > 20) {
