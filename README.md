@@ -98,42 +98,48 @@ On a flat screen: drag to steer, scroll or `W` and `S` for speed, `Q` and `E` to
 
 ## Tin Can
 
-[`/tin-can/`](https://relu-ai.github.io/Vrspacegame/tin-can/) is a separate prototype with no window. You sit in a sealed cabin and know only what the screens say. Every control is a switch, lever, knob, button or touchscreen: point at it or touch it, and pull the trigger. Thumbsticks do nothing. Hold A or X to recentre.
+[`/tin-can/`](https://relu-ai.github.io/Vrspacegame/tin-can/) is a separate game with the same premise and no window. You sit in a sealed cabin and know only what the screens say. Every control is a switch, lever, knob, button or touchscreen: point at it or touch it, and pull the trigger. Thumbsticks do nothing. A or X recentres.
 
-The job is the same: find the cargo by pinging, pick it up, deliver it. The rocks, hunters, guns and torpedoes run on the same code.
+Everything comes down to two things: **noise** and **heat**. The middle screen always shows how far each one carries.
 
 | Where | What |
 |---|---|
-| Left panel | Battery, then a breaker for each system: pumps, reactor, gyro, sensors, drive. RUN SILENT. Cargo BAY, CLAMP and REEL |
-| Front, left screen | Listening. Compass bearing across, time down. It says which way a sound is, never how far. Touch it, or turn LISTEN, to aim your ears and the camera. MARK draws that bearing on the plot |
-| Front, middle screen | What to do next, and six warning lamps |
-| Front, right screen | The outside camera, which is also the gunsight. TRACK holds a torpedo, or a hunter. GUN arms it, FIRE shoots |
-| Table | The plot: a box of space a few centimetres deep, seen from above. Touch it to steer there. Rocks with an orange slice cross your level. IN, OUT and HOLD |
-| Right panel | SPEED lever, COURSE knob, LEVEL lever, BRAKE |
-| Overhead | EJECT, under a cover |
+| Left panel | Battery, then a breaker each for pumps, reactor, gyro, sensors, drive. RUN SILENT. Cargo BAY, CLAMP, REEL |
+| Front, left screen | Listening. Compass bearing across, time down. It says which way a sound is, never how far. Touch a trace, or turn LISTEN, to put your ear and the camera on it. MARK draws that bearing in the tank |
+| Front, middle screen | The job, your noise and heat, and six lamps |
+| Front, right screen | The camera. It follows your ear and finds the height by itself. NOSE and DRIFT point it along the nose, or where you are really going. ZOOM. TRACK takes hold of what you are listening to |
+| Table | The tank: solid rocks in a 12 cm deep box, with height lines. An orange band marks where a rock crosses your level. The white line is where you are going, with a tick every ten seconds, and it ends in a red mark at a rock you will hit |
+| Right panel | THROTTLE, COURSE knob, NOSE lever, FLIP, BOOST, and the ball |
+| Overhead | EJECT |
 
-**Finding the cargo.** PING, and it answers with a direction only. Move sideways and ping again. Where the two lines cross is where it is, roughly. Hunters hear every ping.
+**The ball** shows every direction from where you sit. The middle is your nose, the ring is where you are going, the crossed ring is straight back the way you came, green is the target.
 
-**What it knows that you might call cheating, in your favour**
+**Flying.** One engine, pushing along the nose. No brakes, no autopilot, nothing dodges for you. To stop: throttle off, FLIP, burn. FLIP turns your nose round from where it points, not from where you are drifting, so check the ball. The throttle is silent up to the green mark. BOOST is a short hard kick, very loud and very hot.
 
-- The helm dodges rocks by itself. Given time, it rarely hits one. At FLANK it has less time.
-- The middle screen always shows the next step, the control it needs flashes, and it names the panel.
-- The lamps for SPOTLIT, LASER LOCK, TORPEDO and HEARD are never wrong, and the strip lamps beside the screens turn red for the first three. HEARD and TORPEDO work even with a rock in the way.
-- Rocks within 19 km find their own way on to the plot. So does the cargo, exactly, inside 17 km with a clear view.
-- The cargo's direction is wrong by up to about a degree each time, so the crossing is never exact until then.
-- Your gun never hits a hunter. It can only shoot down a torpedo you are tracking inside 27 km with a clear view, and each moment of fire has a chance that rises as it gets closer.
-- Hunters are gentler than in the main game, because your hands are busier: guns reach 42 km, not 72, and do about a third of the damage a round; the searchlight needs 4.5 sim seconds on you, not 2.9; the laser is held 6 before firing, not 2; torpedoes are 34 apart, not 16. Time runs at 2.4 times real, not 3.6.
+**Heat.** The reactor makes it, and so does burning, boosting and shooting. Radiators throw it out, and any hunter with a clear view can feel that. RUN SILENT shuts the radiators: you almost vanish, and the heat builds inside until the reactor trips and the relief valves give you away. Switching the reactor off stops it building, but leaves you on the battery with no engine. SINK puts your heat into a lump of metal and throws it out of the side, with chaff. You have three.
 
-**What works against you**
+**The job.** PING and the cargo answers with a direction. Move sideways and ping again: it is roughly where the lines cross. Stop within 3.5 km of it, under 2.4 km/s. BAY open, CLAMP on, hold REEL.
 
-- Their hearing is longer: your engine carries 175 km at full burn, not 137, and a ping 140 km, not 125. STOP, CREEP and SLOW are silent.
-- Heat builds with power and thrust. At full heat the reactor trips and the relief valves can be heard.
-- Damage trips breakers. Nothing mends itself. A delivery repairs 40% of the hull, and adds two decoys and 200 rounds.
-- With the cargo aboard you are half as heavy again.
+**The hole.** Cargo goes to a tunnel through a ring of boulders. A green line shows the way in. Its watchers notice noise or heat inside 55 km. Reach it unnoticed for full pay. If they notice you, you get half, and every hunter learns roughly where you are. The net inside catches you under 3.6 km/s; faster, and you shoot out of the other side. So: line up outside 55 km, stop, BOOST, RUN SILENT, glide.
 
-**Running silent** halves the distance at which they notice you up close, makes the searchlight need 8 seconds, and holds you to SLOW. The pumps stop, so you slowly cook. **A decoy** leaves a cloud that blocks light and laser, and a noise that any hunter without a laser on you will go and look at.
+**Hunters** are not the ones from the main game. They have no light and no laser.
 
-**Money.** Run 1 pays 100, run 2 pays 200, and so on, with more hunters as you go, up to four. Eject and you keep it. Die and you lose it all, and start again at run 1. The first hunter starts 12 to 30 km from the cargo, as in the main game.
+- They dash, then drift. Dashing, they are loud and hear 40% as far. Drifting, they almost disappear from your listening screen, and that is when they hear best.
+- When they suspect something they stop and ping. You hear it pass over you. If it bounces back, PINGED lights up. A rock in the way stops it. So does chaff. Within 1.5 km of a rock, or nose on to them, you are harder to find.
+- They remember for about 30 seconds. What one is sure of, others nearby hear about roughly.
+- Sure enough for 3 seconds, at 20 to 85 km, they fire a torpedo. One in the air at a time. Inside 29 km they use guns.
+
+**Torpedoes** go for whatever is loudest and hottest in front of them. Go cold and quiet, or leave a sink behind. Or shoot: nothing warns you of one except a click for a new sound and a thin pale double line. Put your ear on it, TRACK, GUN on, wait for the lead to settle with your engine quiet, FIRE inside 37 km.
+
+**Your gun** on a hunter will not sink it, but can knock out its ears for 25 seconds.
+
+**Thumbs on the scale**
+
+- In your favour: the lamps for HEARD, SEEN HOT and HAS YOU are always right, even through rock. The noise and heat distances are true. ROCK AHEAD knows about rocks you have not seen yet. Rocks within 19 km find their own way into the tank, and the cargo does, exactly, inside 17 km with a clear view. Until then its direction is out by up to about a degree. The gun hits by chance, which rises with the lead and as the target closes. The way into the hole has been cleared of rocks. A delivery refills sinks, mends 40% of the hull, and adds 200 rounds. On run 1 there is one hunter.
+- Against you: all hunters start out round the cargo. They know it is there, though not where you are. When you take it, any that have not noticed you move to the hole, and from run 2 another waits there. Nothing mends itself between deliveries. Cargo makes you 40% heavier. Damage trips breakers.
+- Neither: hunters always know where rocks are. The hole's ring cannot be moved by blasts.
+
+**Money.** Run 1 pays 100, run 2 pays 200, and so on, with up to four hunters. Eject and you keep it. Die and you lose it all and start again at run 1.
 
 ## The rules of the world
 
@@ -236,6 +242,8 @@ src/
   can/                Tin Can
     ship.js           Everything aboard, and its rules. No drawing
     can.js            The cabin: panels, controls, screens, hands
+    hunter.js         What the hunters hear, feel and do, and their torpedoes
+    tank.js           The box of rocks in the table
     dress.js          Hoses, foil, worn paint, lit keys
     kit.js, sounds.js Lines, letters and metal. Noises
 tools/

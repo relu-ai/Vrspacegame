@@ -47,91 +47,96 @@ class Can:
         self.h.wait(150)
 
 
-def whole_job(h):
-    c = Can(h)
+def start(h, c):
     for k in ['battery', 'pumps', 'reactor', 'gyro', 'sensors', 'drive']:
         assert h.js('G_.orders().use[0]') == k, h.js('G_.orders()')
         c.pull(k, side='left')
     h.until('G_.S.spool>.95', 60)
-    h.js('G_.S.w.want=0;G_.S.w.foes=[];G_.S.w.foeAt=null')
+
+
+def whole_job(h):
+    c = Can(h)
+    start(h, c)
+    h.js('G_.S.w.foes=[]')
     c.push('ping')
     h.until("G_.S.lines.length>0", 90)
-    h.shot('can-line')
-    c.drag('tele', -0.18, 0.18)
-    assert h.js('G_.S.tele') == 5, h.js('G_.S.tele')
+    c.drag('thr', -0.21, 0.1)
+    assert h.js('G_.S.thr') > 0.5, h.js('G_.S.thr')
+    h.until("Math.hypot(...G_.S.w.s.v)>2", 60)
     before = h.js('G_.S.order')
-    c.point('course')
-    h.button('right', 'trigger', 1)
-    h.wait(150)
-    h.js("(()=>{const q=XD.controllers.right.quaternion,s=Math.sin(-.3),k=Math.cos(.3),a=[q.x,q.y,q.z,q.w];q.set(a[0]*k+a[1]*s,a[1]*k-a[0]*s,a[2]*k+a[3]*s,a[3]*k-a[2]*s)})()")
-    h.wait(300)
-    h.button('right', 'trigger', 0)
-    assert abs(h.js('G_.S.order') - before) > 15, 'the course knob should turn with your wrist'
-    h.until("Math.hypot(...G_.S.w.s.v)>5", 60)
-    h.until("G_.orders().use[0]==='ping'", 120)
-    c.push('ping')
-    h.until('G_.S.fix', 90)
-    h.wait(300)
-    h.shot('can-cross')
-    # skip the trip itself
-    h.js("(()=>{const S=G_.S,b=S.w.job.box.p;S.w.s.p=[b[0]+12,b[1]+1,b[2]];S.w.s.v=[0,0,0];S.tele=0})()")
-    h.until('G_.S.fix?.sure', 20)
-    p = h.js("(()=>{const S=G_.S,k=.185/[40,80,160,320][S.range],f=S.fix.p,s=S.w.s.p;return [(f[0]-s[0])*k,-(f[2]-s[2])*k]})()")
-    c.pull('plot', p[0], p[1])
-    assert h.js('!!G_.S.mark'), 'touching the plot should set a mark'
-    c.drag('tele', -0.18, -0.10)
-    h.until('G_.S.reachable', 90)
+    h.js('G_.S.thr=0;G_.S.w.s.p=[0,400,0];for(const r of [...G_.S.w.rocks])r.r=.01')
+    c.pull('flip')
+    assert abs(abs(h.js('G_.S.order') - before) - 180) < 1
+    h.until("Math.abs(G_.S.course-G_.S.order)<2", 60)
+    h.js('window.V0=Math.hypot(...G_.S.w.s.v);window.low0=V0;setInterval(()=>{low0=Math.min(low0,Math.hypot(...G_.S.w.s.v))},8);G_.S.thr=.4')
+    h.until('low0<V0*.4', 60)
+    h.js('G_.S.thr=0')
+    c.drag('pitch', 0, 0.05)
+    assert h.js('G_.S.pitch') > 10
+    # skip the trip
+    h.js("(()=>{const S=G_.S,b=S.w.job.box.p;S.w.s.p=[b[0]+9,b[1]+1,b[2]];S.w.s.v=[0,0,0]})()")
+    h.until('G_.S.reachable', 60)
     c.pull('bay', side='left')
     c.pull('clamp', side='left')
     c.point('reel', side='left')
     h.button('left', 'trigger', 1)
     h.until("G_.S.cargo", 60)
     h.button('left', 'trigger', 0)
-    h.shot('can-aboard')
-    h.js("(()=>{const S=G_.S,b=S.w.job.drop.p;S.w.s.p=[b[0]+5,b[1],b[2]];S.w.s.v=[0,0,0];S.tele=0})()")
-    h.until('G_.S.reachable', 60)
-    c.pull('clamp', side='left')
-    h.until('G_.S.run===2', 30)
-    assert h.js('G_.S.cash') == 100
+    c.pull('bay', side='left')
+    h.js("""(()=>{const S=G_.S,H=S.hole,a=H.ax;S.w.foes=[];S.w.s.p=H.p.map((v,i)=>v+a[i]*228);S.w.s.v=[0,0,0];
+      S.order=S.course=(Math.atan2(-a[0],a[2])*57.29578+360)%360;S.pitch=S.climb=0})()""")
+    c.pull('drift')
+    h.until("G_.orders().use[0]==='boost'", 30)
+    c.push('boost')
+    h.until("Math.hypot(...G_.S.w.s.v)>3.5", 30)
+    c.pull('silent', side='left')
+    h.wait(600)
+    h.shot('can-glide')
+    h.until('G_.S.run===2', 400)
+    assert h.js('G_.S.cash') == 100, h.js('G_.S.last')
+    h.wait(300)
+    h.shot('can-paid')
 
 
 def attacked(h):
     c = Can(h)
-    for k in ['battery', 'pumps', 'reactor', 'gyro', 'sensors', 'drive']:
-        h.js(f"G_.act('{k}',true)")
-    h.until('G_.S.spool>.95', 60)
-    h.js("""(()=>{const w=G_.S.w,r=Math.random;w.want=1;w.foeAt=null;w.foes=[];for(let i=0;i<4000;i++){const a=r()*6.28,y=(r()-.5)*.2,P=[w.s.p[0]+Math.sin(a)*210,w.s.p[1]+y*210,w.s.p[2]-Math.cos(a)*210];
-      if(G_.clear(w,w.s.p,P)){const e=G_.arrive(w,200);e.p=P;e.v=[0,0,0];break}}
-      window.I=setInterval(()=>{const w=G_.S.w,e=w.foes[0];if(!e||G_.calm)return;Object.assign(e,{light:true,warm:9,state:'seek',heardAt:w.time,fix:1});e.look=w.s.p.map((v,i)=>(v-e.p[i])/e.R)},5)})()""")
-    h.until('G_.S.w.foes[0].lock', 60)
-    c.pull('track')
-    h.until("G_.S.w.ts.length>0", 90)
-    h.shot('can-torpedo')
+    start(h, c)
+    # one hunter, 210 off, sure of you, with a clear view
+    h.js("""(()=>{const S=G_.S,w=S.w,r=Math.random;w.foes.length=1;const e=w.foes[0];for(let i=0;i<4000;i++){const a=r()*6.28,P=[w.s.p[0]+Math.sin(a)*210,w.s.p[1]+8,w.s.p[2]-Math.cos(a)*210];
+      if(G_.clear(w,w.s.p,P)){e.p=P;e.v=[0,0,0];break}} e.mood='hunt';e.dash=true;e.until=w.time+60;window.I=setInterval(()=>{if(G_.calm||!S.w.foes[0])return;e.fix=.95;e.told2=w.time;e.est={p:[...w.s.p],v:[...w.s.v]}},4)})()""")
+    h.until("G_.lamps().fixed", 60)
+    h.shot('can-hunted')
+    h.until("G_.S.w.fish.length>0", 90)
+    h.js("G_.calm=1")
+    h.until("G_.S.heard.some(c=>c.kind==='torpedo')", 20)
+    # find it on the sonar: touch the trace, then take hold
+    for _ in range(4):
+        x = h.js("G_.S.heard.find(c=>c.kind==='torpedo')?.b/360-.5")
+        c.pull('water', x * 0.34 * 0.95, 0)
+        c.pull('track')
+        if h.js("G_.S.track?.kind") == 'torpedo':
+            break
+        h.js('G_.S.track=null')
+    assert h.js("G_.S.track?.kind") == 'torpedo', h.js("[G_.S.dish,G_.S.heard.map(c=>[c.kind,c.b])]")
     c.pull('arm')
-    h.js('G_.S.track=null')
-    c.pull('track')
-    assert h.js("G_.S.track?.kind") == 'torpedo', h.js("G_.S.track?.kind")
+    h.until('G_.S.aim>.6', 20)
+    h.shot('can-torpedo')
     c.point('fire')
     h.button('right', 'trigger', 1)
-    h.until('G_.S.shooting', 10)
-    h.wait(1200)
-    h.shot('can-gun')
+    h.until('G_.S.shooting||!G_.S.w.fish.length', 10)
+    h.until('!G_.S.w.fish.length', 40)
     h.button('right', 'trigger', 0)
-    h.js("G_.calm=1;G_.S.w.foes[0].lock=false;for(const t of G_.S.w.ts)t.state='spent';G_.S.w.ts=[];G_.S.hurt=.08;(G_.S.w.hits??=[]).push({n:.05,u:[1,0,0],why:'gun'})")
+    assert h.js('!G_.S.over'), 'the gun should have stopped it'
+    h.js("G_.S.hurt=.08;(G_.S.w.hits??=[]).push({n:.05,u:[1,0,0],why:'gun'})")
     h.until("Object.values(G_.S.trip).some(Boolean)", 10)
-    h.wait(300)
-    h.shot('can-trip')
     c.pull(h.js("Object.keys(G_.S.trip).find(k=>G_.S.trip[k])"), side='left')
     assert h.js("!Object.values(G_.S.trip).some(Boolean)"), 'throwing a tripped breaker should reset it'
-    c.pull('silent', side='left')
-    h.wait(700)
-    h.shot('can-silent')
-    c.push('decoy')
-    assert h.js('G_.S.decoys') == 3
+    h.js('G_.S.heat=.9')
+    c.push('sink')
+    assert h.js('G_.S.sinks') == 2 and h.js('G_.S.heat') < 0.3
     h.js('G_.S.cash=300')
     c.push('eject')
     assert h.js("G_.S.over==='ejected'&&G_.S.cash===300")
-    h.shot('can-out')
     h.wait(500)
     c.pull('battery', side='left')
     assert h.js('!G_.S.over&&G_.S.battery&&G_.S.cash===300')

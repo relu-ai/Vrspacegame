@@ -514,6 +514,7 @@ function bodies(w, dt) {
     for (let i = 0; i < L.length; i++) {
       const k = L[i],
         V = L3(k.v);
+      if (k.pin) continue; // part of something built: it stays put
       if (i % 3 === w.slice) {
         const D = L3(sub(k.p, s.p));
         k.off = D - k.r > 160;
@@ -984,6 +985,8 @@ function fly(v, nose, thr, m, dt) {
 }
 
 export {
+  detach,
+  remove,
   hurt,
   aspect,
   HULLS,

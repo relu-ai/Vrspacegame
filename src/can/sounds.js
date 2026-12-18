@@ -52,6 +52,7 @@ function start() {
     gun: loop('bandpass', 1500, 0.7),
     ear: loop('bandpass', 900, 0.8),
     prop: tone('sawtooth', 38),
+    whine: tone('sawtooth', 620),
     beepAt: 0,
   };
   // the hunter's drive, heard through the dish: a slow beat
@@ -131,7 +132,17 @@ const ONE = {
   mark: () => beep(1100, 0.05, 0.25, 'square'),
   lock: () => [0, 70].forEach((d) => later(d, () => beep(1300, 0.05, 0.25, 'square'))),
   unlock: () => beep(700, 0.14, 0.2, 'square', 350),
-  decoy: () => (thud(160, 0.35, 1.5), later(160, () => thud(3000, 1.4, 0.3, 'bandpass', 2))),
+  sink: () => (thud(160, 0.35, 1.7), later(140, () => (thud(5200, 1.8, 0.6, 'highpass', 0.5), beep(240, 1.2, 0.2, 'sine', 60)))),
+  // their ping going over you, heard through the hull. And what it sounds like when it goes back
+  washed: () => (beep(690, 0.5, 0.22, 'sine', 660), thud(700, 0.4, 0.5, 'bandpass', 6)),
+  echo: () => later(130, () => (beep(1380, 0.35, 0.3, 'sine', 1300), thud(1400, 0.2, 0.6, 'bandpass', 8))),
+  boost: () => (thud(110, 2.6, 3), thud(420, 1.6, 1.4), beep(46, 2.2, 0.9, 'sine', 30)),
+  flip: () => (thud(900, 0.05, 0.7, 'bandpass', 2), beep(120, 1.6, 0.12, 'triangle', 170)),
+  contact: () => beep(430, 0.09, 0.2, 'triangle', 400),
+  blocked: () => [0, 90].forEach((d) => later(d, () => beep(240, 0.06, 0.25, 'square'))),
+  smash: () => (thud(5200, 0.5, 0.8, 'highpass', 1), beep(1500, 0.5, 0.2, 'triangle', 500)),
+  burned: () => [0, 420].forEach((d) => later(d, () => beep(196, 0.36, 0.4, 'triangle', 185))),
+  missed: () => (thud(260, 1.2, 1.4), beep(330, 0.7, 0.25, 'triangle', 160)),
   clamp: () => (thud(150, 0.25, 1.6), later(90, () => ONE.clack())),
   aboard: () => (
     thud(110, 0.5, 1.8),
@@ -165,6 +176,8 @@ function hum(s) {
   set(au.gun.g.gain, s.gun ? 0.5 + 0.5 * Math.sign(Math.sin(t * 190)) : 0, 0.004);
   set(au.ear.g.gain, s.ear ? 0.022 + 0.12 * s.ear.hiss : 0, 0.1);
   set(au.prop.g.gain, s.ear ? 0.5 * s.ear.drive : 0, 0.08);
+  // a torpedo in your ear: thin, high and fast
+  set(au.whine.g.gain, s.ear?.screw ? 0.07 * s.ear.screw * (0.5 + 0.5 * Math.sign(Math.sin(t * 95))) : 0, 0.004);
   // a torpedo: the beeps close up as it does
   if (s.torpedo !== null && t > au.beepAt) {
     const near = 1 - Math.min(1, s.torpedo / 12);

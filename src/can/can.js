@@ -2,6 +2,7 @@
 import { T, FONT, Lines, Glyphs, Panel, Weld } from './kit.js';
 import * as snd from './sounds.js';
 import { dress, worn, Keys } from './dress.js';
+import { Tank } from './tank.js';
 import {
   create,
   act,
@@ -14,13 +15,19 @@ import {
   wrap,
   turnTo,
   SYSTEMS,
-  STEPS,
   RANGES,
   CAN,
+  REACH,
+  SLOW,
+  HOLE,
+  GUNS,
+  SILENT,
+  carries,
+  lift as rise,
   arrive,
   burst,
 } from './ship.js';
-import { L3, sub, mul, mad, clear, haze } from '../sim.js';
+import { K as PH, L3, dot3, sub, mul, mad, clear, haze } from '../sim.js';
 import { FOE } from '../enemy.js';
 const TAU = Math.PI * 2,
   DEG = Math.PI / 180,
@@ -44,7 +51,7 @@ ren.setClearColor(0x020203);
 ren.xr.enabled = true;
 ren.xr.setReferenceSpaceType('local');
 ren.xr.setFramebufferScaleFactor(1.25);
-ren.xr.setFoveation(0.5);
+ren.xr.setFoveation(0.15);
 document.body.prepend(ren.domElement);
 const el = ren.domElement,
   scene = new T.Scene(),
@@ -80,7 +87,7 @@ const WATER = { P: F, x: -0.325, y: 0.06, w: 0.34, h: 0.25 },
   EYE = { P: F, x: 0.325, y: 0.06, w: 0.34, h: 0.25 },
   PLOT = { P: C, x: 0, y: 0, w: 0.48, h: 0.37 },
   BARS = { P: L, x: 0.075, y: 0.215, w: 0.21, h: 0.1 },
-  HELM = { P: R, x: 0.07, y: 0.235, w: 0.2, h: 0.065 };
+  NAV = { P: R, x: 0.061, y: 0.125, w: 0.27, h: 0.29 };
 // dead glass: black, whatever the light does
 const ebony = new T.MeshBasicMaterial({ color: 0x050403 });
 function black(P, x, y, z, w, h, rx = 0, ry = 0) {
@@ -93,14 +100,14 @@ const hole = (s) => [s.x, s.y, s.w, s.h];
 weld.plate(F, 1.06, 0.52, 0.02, PLATE, [WATER, ORDERS, EYE].map(hole));
 weld.plate(C, 0.68, 0.43, 0.02, PLATE, [hole(PLOT)]);
 weld.plate(L, 0.46, 0.6, 0.02, PLATE, [hole(BARS)]);
-weld.plate(R, 0.46, 0.6, 0.02, PLATE, [hole(HELM)]);
+weld.plate(R, 0.46, 0.6, 0.02, PLATE, [hole(NAV)]);
 weld.plate(O, 0.56, 0.19, 0.02, PLATE);
-for (const s of [WATER, ORDERS, EYE, BARS, HELM]) {
+for (const s of [WATER, ORDERS, EYE, BARS, NAV]) {
   black(s.P, s.x, s.y, -0.0005, s.w + 0.004, s.h + 0.004);
   weld.plate(s.P, s.w + 0.018, s.h + 0.018, 0.006, KNOB, [[0, 0, s.w - 0.002, s.h - 0.002]], 0.01, s.x, s.y, 0.008);
 }
 // the chart table is a real box, sunk into the panel
-const DEEP = 0.085;
+const DEEP = 0.12;
 {
   const s = PLOT;
   black(C, 0, 0, -DEEP, s.w, s.h);
@@ -365,13 +372,24 @@ button('reel', L, 0.09, -0.15, 'REEL', [0.12, 0.5, 0.22], {
 tag(L, 'POWER', -0.205, 0.288, 0.016, BONE, 0);
 tag(L, 'CARGO', -0.205, -0.088, 0.016, BONE, 0);
 // right: the helm
-lever('tele', R, -0.14, -0.2, 0.16, 0, 5, () => S.tele, sw('tele'), true);
-knob('course', R, 0.07, 0.11, 0.05, 'COURSE', () => S.order, sw('course'));
-lever('level', R, 0.145, -0.22, -0.02, -100, 100, () => S.level, sw('level'));
-button('brake', R, 0.02, -0.14, 'BRAKE', [0.55, 0.3, 0.05], { size: 0.028, press: sw('brake'), lit: () => (S.brake ? 0.8 : 0) });
-tag(R, 'SPEED', -0.14, 0.222, 0.018);
-STEPS.forEach((t, i) => tag(R, t, -0.103, -0.2 + i * 0.072 + 0.008, 0.016, i < 3 ? BONE : [1, 0.42, 0.3], 0));
-tag(R, 'LEVEL', 0.145, 0.03);
+lever('thr', R, -0.165, -0.22, 0.2, 0, 1, () => S.thr, sw('thr'));
+knob('course', R, 0.06, -0.115, 0.042, 'COURSE', () => S.order, sw('course'));
+lever('pitch', R, 0.172, -0.235, -0.085, -60, 60, () => S.pitch, sw('pitch'));
+button('flip', R, 0.06, -0.232, 'FLIP', [0.55, 0.3, 0.05], { size: 0.019, press: (v) => v && act(S, 'flip'), lit: () => 0.15 });
+button('boost', R, -0.05, -0.17, 'BOOST', [0.7, 0.09, 0.04], {
+  guard: true,
+  size: 0.024,
+  press: (v) => v && act(S, 'boost'),
+  lit: () => (S.boost > 0 ? 1 : S.time - S.boostAt > 8 && S.spool > 0.9 ? 0.35 : 0),
+});
+tag(R, 'THROTTLE', -0.165, 0.272, 0.016);
+for (const [v, t, c] of [
+  [0, 'OFF', BONE],
+  [SILENT, 'SILENT', [0.5, 0.95, 0.6]],
+  [1, 'FULL', [1, 0.42, 0.3]],
+])
+  tag(R, t, -0.134, -0.22 + v * 0.42 + 0.008, 0.0145, c, 0);
+tag(R, 'NOSE', 0.172, -0.037);
 // under the sonar: where to listen, and what to say
 knob('dish', F, -0.44, -0.155, 0.034, 'LISTEN', () => S.dish, sw('dish'), 0.6);
 button('bearing', F, -0.34, -0.155, 'MARK', [0.6, 0.36, 0.08], { press: (v) => v && act(S, 'bearing'), lit: () => 0.1 });
@@ -381,40 +399,48 @@ button('ping', F, -0.245, -0.155, 'PING', [0.75, 0.45, 0.06], {
   press: (v) => v && act(S, 'ping'),
   lit: () => (S.time - S.pingAt < 3 ? 0 : 0.35),
 });
-button('decoy', F, -0.06, -0.155, 'DECOY', [0.5, 0.5, 0.48], {
+button('sink', F, -0.06, -0.155, 'SINK', [0.5, 0.5, 0.48], {
   guard: true,
-  size: 0.017,
-  press: (v) => v && act(S, 'decoy'),
-  lit: () => (S.decoys ? 0.2 : 0),
+  size: 0.019,
+  press: (v) => v && act(S, 'sink'),
+  lit: () => (S.sinks ? (S.heat > 0.7 ? 0.5 + 0.4 * Math.sin(clock * 9) : 0.2) : 0),
 });
 // under the camera: the gun
-button('up', F, 0.165, -0.13, '', [0.2, 0.2, 0.2], { size: 0.014, press: (v) => (nudge = v ? 1 : 0) });
-button('down', F, 0.165, -0.185, 'TILT', [0.2, 0.2, 0.2], { size: 0.014, press: (v) => (nudge = v ? -1 : 0) });
-button('track', F, 0.255, -0.155, 'TRACK', [0.6, 0.36, 0.08], {
+[
+  ['nose', 0.168, 'NOSE'],
+  ['drift', 0.222, 'DRIFT'],
+].forEach(([k, x, t]) =>
+  button(k, F, x, -0.155, t, [0.45, 0.42, 0.36], {
+    size: 0.015,
+    press: (v) => v && act(S, 'view', k),
+    lit: () => (S.view === k ? 0.8 : 0),
+  }),
+);
+button('zoom', F, 0.276, -0.155, 'ZOOM', [0.45, 0.42, 0.36], {
+  size: 0.015,
+  press: (v) => v && act(S, 'zoom'),
+  lit: () => (S.zoom ? 0.8 : 0),
+});
+button('track', F, 0.336, -0.155, 'TRACK', [0.6, 0.36, 0.08], {
   size: 0.019,
   press: (v) => v && act(S, 'track'),
   lit: () => (S.track ? 0.9 : 0.05),
 });
-toggle('arm', F, 0.35, -0.15, 'GUN', () => S.armed, sw('arm'));
-button('fire', F, 0.45, -0.155, 'FIRE', [0.65, 0.05, 0.03], {
+toggle('arm', F, 0.398, -0.15, 'GUN', () => S.armed, sw('arm'));
+button('fire', F, 0.465, -0.155, 'FIRE', [0.65, 0.05, 0.03], {
   size: 0.026,
   press: sw('fire'),
   lit: () => (S.armed && S.rounds ? 0.55 : 0),
 });
-let nudge = 0;
 // the plot
 button('closer', C, 0.293, 0.06, 'IN', [0.2, 0.2, 0.2], { size: 0.015, press: (v) => v && act(S, 'range', -1) });
 button('wider', C, 0.293, -0.02, 'OUT', [0.2, 0.2, 0.2], { size: 0.015, press: (v) => v && act(S, 'range', 1) });
-button('forget', C, -0.293, 0.02, 'HOLD', [0.2, 0.2, 0.2], {
-  size: 0.015,
-  press: (v) => v && (act(S, 'goto', null), act(S, 'tele', 0)),
-});
 // overhead
 button('eject', O, 0, 0.012, 'EJECT', [0.8, 0.05, 0.03], {
   guard: true,
   size: 0.03,
   press: (v) => v && act(S, 'eject'),
-  lit: () => (S.hull < 0.45 || lamp.torpedo ? 0.4 + 0.4 * Math.sin(clock * 12) : 0),
+  lit: () => (S.hull < 0.45 || lamp.fixed ? 0.4 + 0.4 * Math.sin(clock * 12) : 0),
 });
 // rows of lit keys along the top of the front panel
 const ROWS = [
@@ -423,7 +449,7 @@ const ROWS = [
     ['HULL', -0.112, 0.244, 9, 0.0185],
     ['CELLS', -0.112, 0.221, 9, 0.0185],
     ['ROUNDS', 0.155, 0.244, 14, 0.0185],
-    ['DECOYS', 0.155, 0.221, 4, 0.0185],
+    ['SINKS', 0.155, 0.221, 3, 0.0185],
   ],
   keyAt = {};
 {
@@ -452,23 +478,12 @@ function drawKeys() {
   row('HULL', S.hull, () => (S.hull < 0.45 ? RED : BONE));
   row('CELLS', S.charge, () => BONE);
   row('ROUNDS', S.rounds / CAN.rounds, () => INK);
-  row('DECOYS', S.decoys / CAN.decoys, () => INK);
+  row('SINKS', S.sinks / CAN.sinks, () => INK);
   K.end();
 }
 const shell = weld.done(room, worn(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })));
 // screens you can touch
-for (const [name, s, hit] of [
-  ['water', WATER, (x) => act(S, 'dish', (x / WATER.w + 0.5) * 360)],
-  ['plot', PLOT, touchPlot],
-  [
-    'eye',
-    EYE,
-    (x, y) => {
-      act(S, 'dish', S.dish + (x / EYE.h) * 44);
-      act(S, 'tilt', S.tilt + (y / EYE.h) * 44);
-    },
-  ],
-])
+for (const [name, s, hit] of [['water', WATER, (x) => act(S, 'dish', (x / WATER.w + 0.5) * 360)]])
   add(name, s.P, s.x, s.y, 0, {
     kind: 'glass',
     hw: s.w / 2,
@@ -481,7 +496,7 @@ for (const [name, s, hit] of [
     },
   });
 // ---------- drawing on glass
-const ink = Lines(5200, room),
+const ink = Lines(8000, room),
   text = Glyphs(1500, room, true),
   plain = Glyphs(700, room, false);
 const line = (P, x1, y1, x2, y2, c, al = 1, w = 0.0009, z = 0.002) => ink.add(P.at(x1, y1, z), P.at(x2, y2, z), c, al, w);
@@ -504,9 +519,9 @@ const three = (n) => String(Math.round(wrap(n)) % 360).padStart(3, '0'),
 const KIND = {
   hunter: [RED, 0.0032],
   pulse: [RED, 0.006],
-  torpedo: [[1, 0.5, 0.3], 0.005],
+  torpedo: [[1, 0.94, 0.8], 0.0022],
   guns: [RED, 0.008],
-  decoy: [INK, 0.004],
+  sink: [INK, 0.004],
 };
 function drawWater() {
   const { P, x, y, w, h } = WATER,
@@ -535,6 +550,11 @@ function drawWater() {
     for (const c of r) {
       const [col, wide] = KIND[c.kind],
         z = wide * (0.5 + c.n);
+      if (c.kind === 'torpedo') {
+        for (const m of [-1, 1])
+          line(P, X(c.b) + m * 0.0028 - 0.0008, yy, X(c.b) + m * 0.0028 + 0.0008, yy, col, f * (i % 2 ? 0.45 : 1), row * 0.9);
+        continue;
+      }
       line(
         P,
         Math.max(x - w / 2 + 0.005, X(c.b) - z / 2),
@@ -566,11 +586,24 @@ function drawOrders(o) {
   if (where) text.write(P, where, L0, t - 0.044 - o.lines.length * 0.021, 0.0155, GREEN, 0.6 + 0.4 * Math.sin(clock * 5));
   o.lines.forEach((l, i) => text.write(P, l, L0, t - 0.044 - i * 0.021, 0.0155, INK, 1));
   if (!volts()) return;
+  // how far off you can be noticed, right now
+  const nz = Math.min(1, Math.max(S.w.s.sig || 0, S.shooting ? 0.45 : 0)),
+    far = carries(nz) / 4;
+  text.write(P, 'NOISE CARRIES ' + Math.round(far) + ' KM', L0, y - h / 2 + 0.121, 0.0145, far > 1 ? RED : GREEN, 0.95);
+  text.write(
+    P,
+    'HEAT SHOWS ' + Math.round(S.seen / 4) + ' KM',
+    L0,
+    y - h / 2 + 0.103,
+    0.0145,
+    S.seen > 100 ? RED : S.seen > 45 ? INK : GREEN,
+    0.95,
+  );
   const M = [
-    ['light', 'SPOTLIT'],
-    ['laser', 'LASER LOCK'],
-    ['torpedo', 'TORPEDO'],
+    ['echo', 'PINGED'],
+    ['fixed', 'HAS YOU'],
     ['heard', 'HEARD'],
+    ['seen', 'SEEN HOT'],
     ['rock', 'ROCK AHEAD'],
     ['heat', 'TOO HOT'],
   ];
@@ -584,9 +617,43 @@ function drawOrders(o) {
     text.write(P, name, X + 0.05, Y + 0.0065, 0.013, a ? HOT : DIM, a ? 1 : 0.6, 0.5);
   });
 }
+// a line across a screen, cut off at its edges
+function glassLine(s, a, b, c, al, wd) {
+  let t0 = 0,
+    t1 = 1;
+  for (const i of [0, 1])
+    for (const m of [-1, 1]) {
+      const p = m * (b[i] - a[i]),
+        q = (i ? s.h : s.w) / 2 - 0.004 - m * a[i];
+      if (Math.abs(p) < 1e-9) {
+        if (q < 0) return;
+      } else if (p > 0) t1 = Math.min(t1, q / p);
+      else t0 = Math.max(t0, q / p);
+    }
+  if (t0 < t1)
+    line(
+      s.P,
+      s.x + a[0] + (b[0] - a[0]) * t0,
+      s.y + a[1] + (b[1] - a[1]) * t0,
+      s.x + a[0] + (b[0] - a[0]) * t1,
+      s.y + a[1] + (b[1] - a[1]) * t1,
+      c,
+      al,
+      wd,
+    );
+}
+// where something outside lands on the camera's screen
+const PV = new T.Vector3();
+function seenAt(d) {
+  PV.set(...d).applyMatrix4(eyeCam.matrixWorldInverse);
+  if (PV.z > -0.3) return null;
+  PV.applyMatrix4(eyeCam.projectionMatrix);
+  return [(PV.x * EYE.w) / 2, (PV.y * EYE.h) / 2];
+}
 function drawEye() {
-  const { P, x, y, w, h } = EYE;
-  if (!volts()) return;
+  const { P, x, y, w, h } = EYE,
+    s = S.w.s,
+    V = L3(s.v);
   const k = S.track ? HOT : INK;
   for (const [a, b] of [
     [1, 0],
@@ -594,34 +661,200 @@ function drawEye() {
     [0, 1],
     [0, -1],
   ])
-    line(P, x + a * 0.008, y + b * 0.008, x + a * 0.022, y + b * 0.022, k, 0.9, 0.001);
-  if (S.track) {
-    const d = L3(sub(S.track.o.p, S.w.s.p));
-    box(P, x, y, 0.05, 0.05, S.track.kind === 'torpedo' ? RED : HOT, (clock * 5) % 1 < 0.75 ? 1 : 0.3, 0.0015);
-    text.write(P, Math.round(d / 4) + ' KM', x, y - 0.031, 0.016, HOT, 1, 0.5);
-    if (S.track.kind === 'torpedo')
-      text.write(
-        P,
-        !S.armed ? 'GUN OFF' : d < 110 ? 'IN RANGE' : 'TOO FAR',
-        x,
-        y + 0.047,
-        0.016,
-        d < 110 && S.armed ? GREEN : RED,
-        1,
-        0.5,
-      );
+    line(P, x + a * 0.006, y + b * 0.006, x + a * 0.016, y + b * 0.016, k, 0.9, 0.001);
+  // where you are really going: a ring with three ticks. Where the nose points: a small v
+  const inn = (q) => q && Math.abs(q[0]) < w / 2 - 0.016 && Math.abs(q[1]) < h / 2 - 0.016;
+  if (V > 0.15) {
+    const q = seenAt(s.v);
+    if (inn(q)) {
+      disc(P, x + q[0], y + q[1], 0.0065, lamp.rock ? RED : HOT, 1, 0.0015, 18);
+      for (const [a, b] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+      ])
+        line(
+          P,
+          x + q[0] + a * 0.0065,
+          y + q[1] + b * 0.0065,
+          x + q[0] + a * 0.012,
+          y + q[1] + b * 0.012,
+          lamp.rock ? RED : HOT,
+          1,
+          0.0014,
+        );
+    }
   }
-  text.write(P, three(S.dish) + '°  ' + sign(S.tilt) + '°', x - w / 2 + 0.01, y + h / 2 - 0.008, 0.0155, INK, 0.95);
+  const n = seenAt(s.nose ?? [0, 0, -1]);
+  if (inn(n)) for (const m of [-1, 1]) line(P, x + n[0] + m * 0.009, y + n[1] + 0.007, x + n[0], y + n[1], INK, 1, 0.0014);
+  // the way into the hole, as a run of hoops
+  const H = S.hole;
+  if (H) {
+    const side = [-H.ax[2], 0, H.ax[0]],
+      c = S.burned ? RED : GREEN;
+    for (const d of [0, 40, 90, 150, 220]) {
+      let was = null;
+      for (let i = 0; i <= 24; i++) {
+        const a = (i / 24) * TAU,
+          q = seenAt(sub(mad(mad(mad(H.p, H.ax, d), side, Math.cos(a) * HOLE.mouth), [0, 1, 0], Math.sin(a) * HOLE.mouth), s.p));
+        if (q && was) glassLine(EYE, was, q, c, d ? 0.55 - d * 0.0015 : 1, d ? 0.0009 : 0.002);
+        was = q;
+      }
+    }
+  }
+  if (S.fix && !S.fix.drop) {
+    const q = seenAt(sub(S.fix.p, s.p));
+    if (inn(q))
+      for (const [a, b] of [
+        [1, 1],
+        [1, -1],
+        [-1, 1],
+        [-1, -1],
+      ])
+        line(P, x + q[0] + a * 0.011, y + q[1], x + q[0], y + q[1] + b * 0.011, GREEN, 0.9, 0.0013);
+  }
+  if (S.track) {
+    const d = L3(sub(S.track.o.p, s.p)),
+      tp = S.track.kind === 'torpedo',
+      near = d < GUNS.reach,
+      ready = near && S.armed && S.aim > 0.6;
+    // the lead settling: the ring closes in
+    disc(P, x, y, 0.052 - 0.034 * S.aim, ready ? GREEN : tp ? RED : HOT, 1, 0.0016, 32);
+    text.write(P, Math.round(d / 4) + ' KM', x, y - 0.054, 0.016, HOT, 1, 0.5);
+    text.write(
+      P,
+      !S.armed ? 'GUN OFF' : !near ? 'TOO FAR' : S.push > 0.2 ? 'ENGINE SHAKES IT' : ready ? 'FIRE' : 'SETTLING',
+      x,
+      y + 0.072,
+      0.017,
+      ready ? GREEN : RED,
+      1,
+      0.5,
+    );
+    if (S.track.o.dazed > S.w.time) text.write(P, 'IT IS DEAF', x, y - 0.072, 0.016, GREEN, 1, 0.5);
+  }
+  const name = S.track ? 'TRACK' : S.view === 'ear' ? 'EAR' : S.view === 'nose' ? 'NOSE' : 'DRIFT';
   text.write(
     P,
-    'ROUNDS ' + Math.round(S.rounds),
-    x + w / 2 - 0.01,
+    name + ' ' + three(S.eye[0]) + '° ' + sign(S.eye[1]) + '°',
+    x - w / 2 + 0.01,
     y + h / 2 - 0.008,
     0.0155,
-    S.rounds < 60 ? RED : INK,
+    INK,
     0.95,
+  );
+  if (S.zoom) text.write(P, 'ZOOM', x + w / 2 - 0.01, y + h / 2 - 0.008, 0.0155, HOT, 0.95, 1);
+}
+// the ball: every direction there is, seen from where you sit. The middle is where the nose points
+function drawBall() {
+  const { P, x, y, w, h } = NAV,
+    s = S.w.s,
+    R0 = 0.098,
+    cy = y + 0.002,
+    n = s.nose ?? [0, 0, -1],
+    V = L3(s.v),
+    rl = Math.hypot(n[0], n[2]) || 1,
+    r = [-n[2] / rl, 0, n[0] / rl],
+    u = [r[1] * n[2] - r[2] * n[1], r[2] * n[0] - r[0] * n[2], r[0] * n[1] - r[1] * n[0]],
+    to = (d) => [dot3(d, r), dot3(d, u), dot3(d, n)],
+    at = (q) => P.at(x + q[0] * R0, cy + q[1] * R0, 0.002 + Math.max(0, q[2]) * 0.03),
+    ok = live(S, 'gyro');
+  const arc = (a, b, c, al, wd) => {
+    const p = to(a),
+      q = to(b);
+    if (p[2] < 0 && q[2] < 0) return;
+    ink.add(at(p), at(q), c, al * (0.25 + 0.75 * Math.max(0, p[2])), wd);
+  };
+  for (let b = 0; b < 360; b += 30)
+    for (let e = -75; e < 75; e += 15) arc(ahead(b, e), ahead(b, e + 15), b % 90 ? DIM : INK, b % 90 ? 0.55 : 0.6, 0.0008);
+  for (let e = -60; e <= 60; e += 30)
+    for (let b = 0; b < 360; b += 10) arc(ahead(b, e), ahead(b + 10, e), e ? DIM : INK, e ? 0.55 : 0.95, e ? 0.0008 : 0.0014);
+  for (let b = 0; b < 360; b += 30) {
+    const q = to(ahead(b, 4));
+    if (q[2] > 0.35) text.write(P, three(b), x + q[0] * R0, cy + q[1] * R0 + 0.013, 0.0125, INK, q[2], 0.5, 0.004 + q[2] * 0.03);
+  }
+  disc(P, x, cy, R0, INK, 0.9, 0.0014, 48);
+  // things on the ball. Behind you, they wait at the rim
+  const pip = (d, c, draw, al = 1) => {
+    const L = L3(d);
+    if (L < 1e-6) return;
+    const q = to(mul(d, 1 / L));
+    if (q[2] > 0) return draw(x + q[0] * R0, cy + q[1] * R0, 0.004 + q[2] * 0.03, c, al);
+    const m = Math.hypot(q[0], q[1]) || 1,
+      a = [q[0] / m, q[1] / m];
+    for (const g of [-1, 1])
+      line(
+        P,
+        x + a[0] * R0 * 1.12,
+        cy + a[1] * R0 * 1.12,
+        x + (a[0] * 1.02 + a[1] * g * 0.05) * R0,
+        cy + (a[1] * 1.02 - a[0] * g * 0.05) * R0,
+        c,
+        al * 0.9,
+        0.0018,
+      );
+  };
+  const ring = (X, Y, z, c, al) => {
+      disc(P, X, Y, 0.0085, c, al, 0.0019, 18, z);
+      for (const [a, b] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+      ])
+        line(P, X + a * 0.0085, Y + b * 0.0085, X + a * 0.015, Y + b * 0.015, c, al, 0.0017, z);
+    },
+    cross = (X, Y, z, c, al) => {
+      disc(P, X, Y, 0.0085, c, al, 0.0019, 18, z);
+      for (const m of [-1, 1]) line(P, X - 0.006, Y - 0.006 * m, X + 0.006, Y + 0.006 * m, c, al, 0.0017, z);
+    },
+    gem = (X, Y, z, c, al) => {
+      const g = 0.0105;
+      for (const [a, b] of [
+        [1, 1],
+        [1, -1],
+        [-1, 1],
+        [-1, -1],
+      ])
+        line(P, X + a * g, Y, X, Y + b * g, c, al, 0.0022, z);
+    };
+  pip(ahead(S.order, S.pitch), INK, (X, Y, z, c, al) => box(P, X, Y, 0.012, 0.012, c, al, 0.0012, z), 0.7);
+  if (S.fix) pip(sub(S.fix.p, s.p), GREEN, gem);
+  else if (S.w.job.state === 'find') for (const l of S.lines) if (l.kind === 'cargo') pip(l.u, GREEN, gem, 0.45);
+  for (const c of S.contacts) if (S.time - c.at < 30) pip(sub(c.p, s.p), RED, gem, 0.8);
+  if (S.track?.kind === 'torpedo') pip(sub(S.track.o.p, s.p), RED, gem, (clock * 5) % 1 < 0.7 ? 1 : 0.2);
+  if (V > 0.15) {
+    pip(s.v, HOT, ring);
+    pip(mul(s.v, -1), HOT, cross, 0.85);
+  }
+  // the nose
+  for (const m of [-1, 1]) {
+    line(P, x + m * 0.026, cy, x + m * 0.011, cy, ok ? HOT : RED, 1, 0.0024, 0.036);
+    line(P, x + m * 0.011, cy, x + m * 0.0055, cy - 0.0055, ok ? HOT : RED, 1, 0.0024, 0.036);
+  }
+  const T0 = y + h / 2 - 0.008,
+    B0 = y - h / 2 + 0.023,
+    l = x - w / 2 + 0.009,
+    rr = x + w / 2 - 0.009,
+    stop = ((V * V) / (2 * PH.sa) / 4) * (S.cargo ? 1.4 : 1),
+    rng = S.fix ? L3(sub(S.fix.p, s.p)) / 4 : null;
+  text.write(P, (V * 0.6).toFixed(1), l, T0, 0.024, HOT, 1);
+  text.write(P, 'KM/S', l, T0 - 0.024, 0.0135, INK, 0.9);
+  text.write(P, three(S.course), rr, T0, 0.024, ok ? HOT : RED, 1, 1);
+  text.write(P, 'NOSE', rr, T0 - 0.024, 0.0135, INK, 0.9, 1);
+  text.write(
+    P,
+    stop.toFixed(stop < 10 ? 1 : 0) + ' KM',
+    l,
+    B0 + 0.004,
+    0.0185,
+    rng !== null && stop > rng * 0.75 && V > 0.6 ? RED : HOT,
     1,
   );
+  text.write(P, 'TO STOP', l, B0 + 0.019, 0.0135, INK, 0.9);
+  if (rng !== null) {
+    text.write(P, rng.toFixed(rng < 10 ? 1 : 0) + ' KM', rr, B0 + 0.004, 0.0185, GREEN, 1, 1);
+    text.write(P, 'TO GO', rr, B0 + 0.019, 0.0135, INK, 0.9, 1);
+  }
 }
 function drawSides() {
   const bar = (i, name, v, c) => {
@@ -641,51 +874,37 @@ function drawSides() {
     bar(2, 'CELLS', S.charge, S.charge < 0.25 ? RED : INK);
   }
   if (!volts()) return;
-  const { P, x, y, w, h } = HELM,
-    v = L3(S.w.s.v) * 0.6;
-  text.write(P, three(S.order), x - w / 2 + 0.01, y + 0.024, 0.034, live(S, 'gyro') ? HOT : RED, 1);
-  text.write(P, 'ON ' + three(S.course), x - w / 2 + 0.01, y - 0.011, 0.016, INK, 0.9);
-  text.write(P, v.toFixed(1), x + w / 2 - 0.01, y + 0.024, 0.026, HOT, 1, 1);
-  text.write(P, 'KM/S', x + w / 2 - 0.01, y - 0.011, 0.016, INK, 0.9, 1);
-  // height: what you asked for, and where you are
-  const lv = (S.w.s.p[1] - S.home) / 4;
-  text.write(P, sign(S.level / 4) + ' KM', 0.145, -0.258, 0.017, HOT, 1, 0.5);
-  line(R, 0.163, -0.12 + lv * 0.004, 0.176, -0.12 + lv * 0.004, HOT, 1, 0.003, 0.004);
-  // can they hear you?
-  const n = S.w.s.sig || 0,
-    heard = n > FOE.hush || S.shooting;
-  text.write(R, heard ? 'LOUD' : 'QUIET', -0.02, -0.03, 0.02, heard ? RED : GREEN, 1, 0);
+  drawBall();
   // overhead
   text.write(O, 'RUN ' + S.run, -0.25, 0.05, 0.019, INK, 1);
   text.write(O, S.cash + ' PAID', -0.25, 0.016, 0.019, HOT, 1);
-  text.write(O, 'DECOYS ' + S.decoys, 0.25, 0.05, 0.016, S.decoys ? INK : RED, 1, 1);
+  text.write(O, 'SINKS ' + S.sinks, 0.25, 0.05, 0.016, S.sinks ? INK : RED, 1, 1);
+  if (S.last && S.time - S.jobAt < 25)
+    text.write(O, (S.last.clean ? 'CLEAN +' : 'SEEN +') + S.last.pay, 0.25, 0.016, 0.019, S.last.clean ? GREEN : RED, 1, 1);
   if (S.cargo) text.write(O, 'CARGO ABOARD', 0.25, 0.016, 0.019, GREEN, 1, 1);
 }
 // ---------- the plot: a shallow box of space, seen from above. North is away from you, and higher things are nearer the glass
 const reach = () => RANGES[S.range],
   scale = () => PLOT.h / 2 / reach(),
-  MID = -0.034;
+  MID = -0.048;
 const plotG = new T.Group();
 plotG.matrixAutoUpdate = false;
 plotG.matrix.copy(C.m);
 room.add(plotG);
-const rockM = new T.ShaderMaterial({
-    uniforms: {
-      b: { value: new T.Vector4(PLOT.w / 2 - 0.004, PLOT.h / 2 - 0.004, -DEEP + 0.004, 0.006) },
-      mid: { value: MID },
-      on: { value: 1 },
-    },
-    side: T.DoubleSide,
-    vertexShader:
-      'varying vec3 l,w;void main(){vec4 q=instanceMatrix*vec4(position,1.);l=q.xyz;q=modelMatrix*q;w=q.xyz;gl_Position=projectionMatrix*viewMatrix*q;}',
-    // faint rims, and one bright edge where the rock crosses your own level: that is what you would hit
-    fragmentShader:
-      'uniform vec4 b;uniform float mid,on;varying vec3 l,w;void main(){if(abs(l.x)>b.x||abs(l.y)>b.y||l.z<b.z||l.z>b.w)discard;vec3 n=normalize(cross(dFdx(w),dFdy(w))),e=normalize(cameraPosition-w);float f=abs(dot(n,e)),d=abs(l.z-mid),a=1.-smoothstep(.0008,.0016+fwidth(l.z),d);vec3 c=vec3(.05,.052,.058)+vec3(.3,.31,.34)*pow(1.-f,2.2)*(l.z>mid?1.:.6);gl_FragColor=vec4(mix(c,vec3(1.,.6,.18),a*.95)*on,1.);}',
-  }),
-  rocks = new T.InstancedMesh(new T.IcosahedronGeometry(1, 2), rockM, 1500),
+const tank = Tank(plotG, PLOT.w, PLOT.h, DEEP, MID),
   M4 = new T.Matrix4();
-rocks.frustumCulled = false;
-plotG.add(rocks);
+// you, in the middle of it
+const me = (() => {
+  const w = Weld(),
+    g = new T.Group(),
+    c = [0.75, 0.68, 0.56];
+  w.put(new T.ConeGeometry(0.0034, 0.013, 6).rotateX(-Math.PI / 2), c, new T.Matrix4().makeTranslation(0, 0, -0.0055));
+  w.box(null, 0, 0, 0.004, 0.0058, 0.0036, 0.0085, [0.4, 0.37, 0.33]);
+  for (const m of [-1, 1]) w.box(null, m * 0.0052, 0, 0.0055, 0.004, 0.0008, 0.0055, [0.85, 0.42, 0.1]);
+  w.done(g, new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x2a1c0c }));
+  plotG.add(g);
+  return g;
+})();
 const toPlot = (p) => {
   const d = sub(p, S.w.s.p),
     k = scale();
@@ -728,54 +947,60 @@ const pin = (p) => {
   const f = Math.min(1, (PLOT.w / 2 - 0.016) / Math.abs(p[0] || 1e-9), (PLOT.h / 2 - 0.016) / Math.abs(p[1] || 1e-9));
   return { p: f < 1 ? [p[0] * f, p[1] * f, MID] : p, out: f < 1 };
 };
+const aimAt = (o, n, up = [0, 1, 0]) => {
+  // a direction outside, as the tank has it: x right, y away from you, z up
+  const a = new T.Vector3(n[0], -n[2], n[1]),
+    b = new T.Vector3(up[0], -up[2], up[1]),
+    z = a.clone().negate(),
+    x = b.clone().cross(z).normalize();
+  o.quaternion.setFromRotationMatrix(M4.makeBasis(x, z.clone().cross(x), z));
+};
 function drawPlot() {
-  rocks.visible = volts();
-  if (!volts()) return;
+  const up = volts();
+  tank.show(up);
+  me.visible = up;
+  minis.forEach((m) => (m.visible = false));
+  if (!up) return;
   const k = scale(),
     s = S.w.s,
     w2 = PLOT.w / 2 - 0.004,
-    h2 = PLOT.h / 2 - 0.004;
-  rockM.uniforms.on.value = live(S, 'sensors') ? 1 : 0.35;
-  let n = 0;
+    h2 = PLOT.h / 2 - 0.004,
+    U = tank.u;
+  U.on.value = live(S, 'sensors') ? 1 : 0.3;
+  const sp = (reach() / 8) * k,
+    md = sp * 4;
+  U.grid.value.set((((s.p[0] * k) % md) + md) % md, (((-s.p[2] * k) % md) + md) % md, sp, 0);
+  if (S.front !== null && S.front !== undefined && S.pingFrom) U.ping.value.set(...toPlot(S.pingFrom), S.front * k);
+  else U.ping.value.w = -1;
+  tank.start();
   for (const r of S.w.rocks) {
-    if (!r.known || n >= 1500) continue;
+    if (!r.known) continue;
     const p = toPlot(r.p),
       z = r.r * k * Math.min(1, (S.time - r.known) * 3);
-    if (Math.abs(p[0]) - z > w2 || Math.abs(p[1]) - z > h2 || p[2] + z < -DEEP || p[2] - z > 0.006 || z < 0.0009) continue;
-    rocks.setMatrixAt(n++, M4.makeScale(z, z, z).setPosition(...p));
+    if (Math.abs(p[0]) - z > w2 || Math.abs(p[1]) - z > h2 || p[2] + z < -DEEP || p[2] - z > 0 || z < 0.0007) continue;
+    tank.rock(p, z, r.q, 0.8 * Math.exp(-(S.time - r.known) / 1.2));
   }
-  rocks.count = n;
-  rocks.instanceMatrix.needsUpdate = true;
-  // rings every quarter of the way out, and the compass round the rim
+  tank.end();
+  me.position.set(0, 0, MID);
+  aimAt(me, s.nose ?? [0, 0, -1]);
+  // distance rings at your own level, and the compass round the rim
   for (const f of [0.5, 1])
-    for (let i = 0; i < 48; i++) {
-      const a = (i / 48) * TAU,
-        b = ((i + 0.5) / 48) * TAU,
-        q = h2 * f;
-      plotLine([Math.sin(a) * q, Math.cos(a) * q, MID], [Math.sin(b) * q, Math.cos(b) * q, MID], DIM, 0.6, 0.0008);
-    }
-  for (let b = 0; b < 360; b += 30) {
-    const a = ahead(b);
-    plotLine([a[0] * h2 * 0.965, -a[2] * h2 * 0.965, MID], [a[0] * h2, -a[2] * h2, MID], INK, 0.8, 0.0012);
-  }
-  text.write(C, 'N', 0, h2 - 0.003, 0.017, INK, 0.9, 0.5, 0.004);
-  text.write(C, reach() / 4 + ' KM', w2 - 0.006, -h2 + 0.021, 0.017, INK, 0.95, 1, 0.004);
-  // the ping going out
-  if (S.front !== null && S.front !== undefined && S.pingFrom) {
-    const c = toPlot(S.pingFrom),
-      q = S.front * k;
     for (let i = 0; i < 60; i++) {
       const a = (i / 60) * TAU,
-        b = ((i + 1) / 60) * TAU;
-      plotLine(
-        [c[0] + Math.sin(a) * q, c[1] + Math.cos(a) * q, MID],
-        [c[0] + Math.sin(b) * q, c[1] + Math.cos(b) * q, MID],
-        HOT,
-        0.8,
-        0.0014,
-      );
+        b = ((i + 0.45) / 60) * TAU,
+        q = h2 * f;
+      plotLine([Math.sin(a) * q, Math.cos(a) * q, MID], [Math.sin(b) * q, Math.cos(b) * q, MID], INK, 0.32, 0.0007);
     }
+  for (let b = 0; b < 360; b += 10) {
+    const a = ahead(b),
+      g = b % 30 ? 0.978 : 0.95;
+    plotLine([a[0] * h2 * g, -a[2] * h2 * g, MID], [a[0] * h2, -a[2] * h2, MID], INK, b % 30 ? 0.4 : 0.9, 0.001);
   }
+  // corners of the box, top to bottom
+  for (const a of [-1, 1])
+    for (const b of [-1, 1]) ink.add(C.at(a * w2, b * h2, -0.002), C.at(a * w2, b * h2, -DEEP + 0.003), INK, 0.25, 0.0008);
+  text.write(C, 'N', 0, h2 - 0.003, 0.017, INK, 0.9, 0.5, 0.004);
+  text.write(C, reach() / 4 + ' KM', w2 - 0.006, -h2 + 0.021, 0.017, INK, 0.95, 1, 0.004);
   // bearings
   for (const l of S.lines) {
     const a = toPlot(l.p),
@@ -783,90 +1008,91 @@ function drawPlot() {
       f = l.life > 1e6 ? 0.75 : 1 - (S.time - l.at) / l.life;
     plotLine(a, b, l.kind === 'cargo' ? GREEN : l.kind === 'hunter' ? RED : INK, f, 0.0013);
   }
-  // a torpedo is only a direction, until the camera has it
-  for (const t of live(S, 'sensors') ? S.w.ts || [] : []) {
-    const p = toPlot(t.p),
-      seen = S.track?.o === t;
-    if (seen) {
-      const q = pin(p);
-      plotMark(q.p, 0.006, RED, 1, 0.002);
-      plotLine([0, 0, MID], q.p, RED, 0.7);
-    } else {
-      const b = bearing(sub(t.p, s.p)) * DEG,
-        q = 0.4 + 0.6 * ((clock * 1.5) % 1);
-      plotLine(
-        [Math.sin(b) * 0.03, Math.cos(b) * 0.03, MID],
-        [Math.sin(b) * w2 * 1.4, Math.cos(b) * w2 * 1.4, MID],
-        RED,
-        q,
-        0.0016,
-      );
-    }
+  // a torpedo is not on here at all until the camera has hold of it
+  if (S.track?.kind === 'torpedo') {
+    const q = pin(toPlot(S.track.o.p));
+    plotMark(q.p, 0.006, RED, 1, 0.002);
+    plotLine([0, 0, MID], q.p, RED, 0.7);
   }
   if (S.lure) plotMark(toPlot(S.lure.p), 0.004 + 0.003 * ((clock * 1.4) % 1), INK, 0.9, 0.0012);
   // hunters, where you last had them
-  for (const c of S.contacts) {
+  S.contacts.forEach((c, ci) => {
     const age = S.time - c.at,
       q = pin(toPlot(c.p)),
       al = Math.max(0.25, 1 - age / 90);
-    plotMark(q.p, 0.0075, RED, al, 0.002);
+    const m = minis[ci];
+    if (m && !q.out) {
+      m.visible = true;
+      m.position.set(...q.p);
+      aimAt(m, L3(c.v) > 0.1 ? mul(c.v, 1 / L3(c.v)) : [0, 0, -1]);
+      m.children[0].material.emissive.setRGB(0.9 * al, 0.07 * al, 0.04 * al);
+    } else plotMark(q.p, 0.0075, RED, al, 0.002);
     if (!q.out) {
       plotLine(q.p, toPlot(mad(c.p, c.v, 10)), RED, al * 0.7);
       // a post down to your own level, so you can see how far above or below it was
       plotLine(q.p, [q.p[0], q.p[1], MID], RED, al * 0.6, 0.0008);
       if (age > 2) text.write(C, Math.round(age) + 'S', q.p[0] + 0.011, q.p[1] + 0.008, 0.015, RED, al, 0, 0.005);
     }
-  }
+  });
   if (S.fix) {
     const q = pin(toPlot(S.fix.p)),
-      pulse = S.mark ? 1 : 0.55 + 0.45 * Math.sin(clock * 5);
+      pulse = 0.55 + 0.45 * Math.sin(clock * 5);
     plotMark(q.p, 0.009, GREEN, pulse, 0.0022);
     if (!S.fix.sure) plotMark(q.p, 0.014, GREEN, 0.4);
     if (!q.out) plotLine(q.p, [q.p[0], q.p[1], MID], GREEN, 0.6, 0.0008);
   }
-  if (S.mark) {
-    const q = pin(toPlot([S.mark.p[0], s.p[1], S.mark.p[2]])).p,
-      D = L3(sub(q, [0, 0, MID]));
-    for (let i = 0; i < 16; i++)
-      if (D > 0.012)
-        plotLine(mad([0, 0, MID], sub(q, [0, 0, MID]), i / 16), mad([0, 0, MID], sub(q, [0, 0, MID]), (i + 0.5) / 16), HOT, 0.8);
+  // the hole: the way in, how far its watchers see, and the mouth
+  const H = S.hole;
+  if (H) {
+    const c = S.burned ? RED : GREEN,
+      o = toPlot(H.p);
+    for (let d = 16; d < HOLE.lane; d += 12) plotLine(toPlot(mad(H.p, H.ax, d)), toPlot(mad(H.p, H.ax, d + 7)), c, 0.9, 0.0016);
+    const R0 = HOLE.watch * k;
+    for (let i = 0; i < 72; i += 2) {
+      const a = (i / 72) * TAU,
+        b = ((i + 1) / 72) * TAU;
+      plotLine(
+        [o[0] + Math.sin(a) * R0, o[1] + Math.cos(a) * R0, o[2]],
+        [o[0] + Math.sin(b) * R0, o[1] + Math.cos(b) * R0, o[2]],
+        c,
+        0.55,
+        0.001,
+      );
+    }
   }
-  // you, your heading, and where you will be in the next quarter minute
-  const a = ahead(S.course),
-    f = [a[0], -a[2]],
-    r = [f[1], -f[0]],
-    z = 0.009,
-    pt = (x, y) => [f[0] * y + r[0] * x, f[1] * y + r[1] * x, MID];
-  for (const [p, q] of [
-    [pt(0, z * 1.3), pt(z * 0.7, -z)],
-    [pt(z * 0.7, -z), pt(-z * 0.7, -z)],
-    [pt(-z * 0.7, -z), pt(0, z * 1.3)],
-  ])
-    plotLine(p, q, HOT, 1, 0.002);
-  const v = s.v;
-  for (let i = 0; i < 6; i++)
-    plotLine(
-      [v[0] * k * i * 6, -v[2] * k * i * 6, MID + v[1] * k * i * 6],
-      [v[0] * k * (i * 6 + 3.5), -v[2] * k * (i * 6 + 3.5), MID + v[1] * k * (i * 6 + 3.5)],
-      lamp.rock ? RED : INK,
-      1 - i / 7,
-      0.0014,
-    );
-}
-function touchPlot(x, y) {
-  const k = scale(),
-    s = S.w.s.p,
-    by = (p) => {
-      const q = pin(toPlot(p)).p;
-      return Math.hypot(q[0] - x, q[1] - y);
-    };
-  if (S.fix && by(S.fix.p) < 0.034) return act(S, 'goto', { p: [...S.fix.p], level: S.fix.p[1] - S.home, stop: 4, fix: true });
-  act(S, 'goto', { p: [s[0] + x / k, s[1], s[2] - y / k], stop: 2 });
+  // the way you are really going, a tick for every ten seconds. It stops at the rock you would hit
+  const v = s.v,
+    V = L3(v);
+  if (V > 0.1) {
+    const end = S.close ? Math.min(60 * 2.4, S.close.eta) : 60 * 2.4,
+      pt = (t) => toPlot(mad(s.p, v, t)),
+      c = S.close && S.close.k.known ? RED : HOT;
+    plotLine([0, 0, MID], pt(S.close?.k.known ? end : 144), c, 0.9, 0.0014);
+    for (let t = 24; t <= 144; t += 24) {
+      if (S.close?.k.known && t > end) break;
+      const q = pt(t),
+        a = [-v[2] / V, -v[0] / V];
+      plotLine(
+        [q[0] - a[0] * 0.004, q[1] - a[1] * 0.004, q[2]],
+        [q[0] + a[0] * 0.004, q[1] + a[1] * 0.004, q[2]],
+        c,
+        0.9,
+        0.0012,
+      );
+    }
+    if (S.close?.k.known) plotMark(pt(end), 0.005, RED, (clock * 4) % 1 < 0.6 ? 1 : 0.3, 0.002);
+  }
+  // the engine
+  if (S.push > 0.01) {
+    const n = s.nose,
+      L = (0.012 + 0.03 * S.push) * (0.85 + 0.3 * Math.random());
+    ink.add(C.at(-n[0] * 0.009, n[2] * 0.009, MID - n[1] * 0.009), C.at(-n[0] * L, n[2] * L, MID - n[1] * L), HOT, 1, 0.0022);
+  }
 }
 // ---------- the camera outside
 const out = new T.Scene(),
   eyeCam = new T.PerspectiveCamera(44, EYE.w / EYE.h, 0.5, 600),
-  shot = new T.WebGLRenderTarget(512, Math.round((512 * EYE.h) / EYE.w), { samples: 4 });
+  shot = new T.WebGLRenderTarget(1024, Math.round((1024 * EYE.h) / EYE.w), { samples: 4 });
 const stone = [0, 1, 2].map((n) => {
   const g = new T.IcosahedronGeometry(1, 2),
     p = g.attributes.position,
@@ -920,26 +1146,25 @@ const foeMat = new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x22222
   out.add(sun, new T.AmbientLight(0xffffff, 0.25));
 }
 const foeProto = hunterG.done(new T.Group(), foeMat),
+  minis = Array.from({ length: 4 }, () => {
+    const g = new T.Group(),
+      m = foeProto.clone();
+    m.material = new T.MeshLambertMaterial({ color: 0x661111, emissive: 0xff2010 });
+    m.rotation.y = Math.PI / 2;
+    m.scale.setScalar(0.0021);
+    g.add(m);
+    g.visible = false;
+    plotG.add(g);
+    return g;
+  }),
   foes = Array.from({ length: 5 }, () => {
     const g = new T.Group(),
       m = foeProto.clone(),
-      fire = new T.Mesh(new T.SphereGeometry(1, 10, 8), new T.MeshBasicMaterial({ color: 0xffffff })),
-      cone = new T.Mesh(
-        new T.ConeGeometry(Math.tan(FOE.half) * 300, 300, 24, 1, true).translate(0, -150, 0).rotateX(Math.PI / 2),
-        new T.MeshBasicMaterial({
-          color: 0xffffff,
-          transparent: true,
-          opacity: 0.07,
-          side: T.DoubleSide,
-          depthWrite: false,
-          blending: T.AdditiveBlending,
-        }),
-      ),
-      beam = new T.Mesh(new T.SphereGeometry(1, 10, 8), new T.MeshBasicMaterial({ color: 0xffffff }));
-    g.visible = cone.visible = beam.visible = false;
+      fire = new T.Mesh(new T.SphereGeometry(1, 10, 8), new T.MeshBasicMaterial({ color: 0xffffff }));
+    g.visible = false;
     g.add(m, fire);
-    out.add(g, cone, beam);
-    return { g, m, fire, cone, beam };
+    out.add(g);
+    return { g, m, fire };
   }),
   nukes = Array.from({ length: 3 }, () => {
     const m = new T.Mesh(new T.SphereGeometry(1, 10, 8), new T.MeshBasicMaterial({ color: 0xffffff }));
@@ -952,7 +1177,7 @@ const foeProto = hunterG.done(new T.Group(), foeMat),
     new T.SphereGeometry(1, 24, 16),
     new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: T.AdditiveBlending, depthWrite: false }),
   ),
-  shotsG = Lines(500, out);
+  shotsG = Lines(700, out);
 out.add(crate, blink, bang);
 const screen = new T.Mesh(
   new T.PlaneGeometry(EYE.w - 0.002, EYE.h - 0.002),
@@ -960,13 +1185,14 @@ const screen = new T.Mesh(
     uniforms: { t: { value: shot.texture }, k: { value: 0 }, on: { value: 0 }, bad: { value: 0 } },
     vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:
-      'uniform sampler2D t;uniform float k,on,bad;varying vec2 v;float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233))+k*7.)*43758.5453);}void main(){vec2 u=v;float r=floor(v.y*190.);u.x+=(h(vec2(r,1.))-.5)*(.003+.12*bad*step(.6,h(vec2(floor(v.y*14.),3.))));float c=texture2D(t,u).r;c+=(h(floor(v*vec2(300.,220.)))-.5)*(.05+.5*bad);c*=.82+.18*sin(v.y*190.*6.2832);vec2 e=abs(v-.5)*2.;c*=1.-.35*dot(e*e,e*e)*.5;c=max(c,0.);gl_FragColor=vec4(mix(vec3(1.,.62,.24)*c,vec3(1.,.95,.86)*c,smoothstep(.55,1.2,c))*on+vec3(.012,.009,.006),1.);}',
+      'uniform sampler2D t;uniform float k,on,bad;varying vec2 v;float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233))+k*7.)*43758.5453);}void main(){vec2 u=v;float r=floor(v.y*340.);u.x+=(h(vec2(r,1.))-.5)*(.003+.12*bad*step(.6,h(vec2(floor(v.y*14.),3.))));float c=texture2D(t,u).r;c+=(h(floor(v*vec2(620.,460.)))-.5)*(.05+.5*bad);c*=.88+.12*sin(v.y*340.*6.2832);vec2 e=abs(v-.5)*2.;c*=1.-.35*dot(e*e,e*e)*.5;c=max(c,0.);gl_FragColor=vec4(mix(vec3(1.,.62,.24)*c,vec3(1.,.95,.86)*c,smoothstep(.55,1.2,c))*on+vec3(.012,.009,.006),1.);}',
   }),
 );
 screen.position.set(...EYE.P.at(EYE.x, EYE.y, 0.0005));
 screen.quaternion.copy(EYE.P.q);
 room.add(screen);
 let shotAt = 0;
+const dust = [];
 const eu = new T.Euler(),
   Q1 = new T.Quaternion(),
   V1 = new T.Vector3(),
@@ -979,12 +1205,14 @@ function film() {
   shotAt = clock;
   const { w } = S,
     s = w.s.p,
-    a = ahead(S.dish),
-    e = S.tilt * DEG,
-    u = [a[0] * Math.cos(e), Math.sin(e), a[2] * Math.cos(e)];
+    u = ahead(S.eye[0], S.eye[1]),
+    fov = S.zoom ? 12 : 44;
   eyeCam.position.set(0, 0, 0);
   eyeCam.up.set(0, 1, 0);
   eyeCam.lookAt(...u);
+  eyeCam.fov += (fov - eyeCam.fov) * 0.3;
+  eyeCam.updateProjectionMatrix();
+  eyeCam.updateMatrixWorld();
   const n = [0, 0, 0],
     lit = Math.exp(-Math.max(0, S.time - S.pingAt) / 3) * (S.time - S.pingAt < 12 ? 1 : 0);
   for (const r of w.rocks) {
@@ -997,11 +1225,9 @@ function film() {
     Q1.setFromEuler(eu.set(r.q[1], r.q[2], r.q[3]));
     stone[i].setMatrixAt(n[i]++, M4.compose(V1.set(...d), Q1, V2.set(r.r, r.r, r.r)));
   }
-  let glare = 0;
   foes.forEach((f, i) => {
     const o = w.foes[i];
     f.g.visible = !!o;
-    f.cone.visible = f.beam.visible = !!o?.light;
     if (!o) return;
     const d = sub(o.p, s),
       D = L3(d),
@@ -1018,18 +1244,9 @@ function film() {
     f.fire.visible = h > 0.03;
     f.fire.position.set(-4.2, 0, 0);
     f.fire.scale.setScalar((0.3 + 1.3 * h) * (0.9 + 0.2 * Math.random()) * Math.max(1, D / 90));
-    if (o.light) {
-      f.cone.position.set(...d);
-      f.cone.quaternion.setFromUnitVectors(V1.set(0, 0, -1), V2.set(...o.look));
-      const c = -(d[0] * o.look[0] + d[1] * o.look[1] + d[2] * o.look[2]) / D,
-        q = o.open ? Math.max(0, (c - 0.9) / 0.1) ** 8 : 0;
-      f.beam.position.set(...d);
-      f.beam.scale.setScalar(0.5 + q * D * 0.09);
-      glare = Math.max(glare, q);
-    }
   });
   nukes.forEach((m, i) => {
-    const t = (w.ts || [])[i];
+    const t = w.fish[i];
     m.visible = !!t;
     if (!t) return;
     const d = sub(t.p, s);
@@ -1062,6 +1279,13 @@ function film() {
     else m.material.uniforms.flash.value.w = 0;
   }
   shotsG.start();
+  // dust going past, so the camera shows how fast you are moving
+  if (!dust.length) for (let i = 0; i < 160; i++) dust.push([Math.random() * 50, Math.random() * 50, Math.random() * 50]);
+  for (const q of dust) {
+    const p = q.map((x, i) => ((((x - s[i]) % 50) + 50) % 50) - 25),
+      D = L3(p);
+    if (D > 2 && D < 25) shotsG.add(p, mad(p, w.s.v, -0.06), [1, 1, 1], 0.35 * (1 - D / 25), 0.018);
+  }
   for (const b of w.rounds || []) {
     const p = sub(b.p, s);
     shotsG.add(mad(p, b.v, -0.09), p, [1, 1, 1], 1, 0.1);
@@ -1077,7 +1301,7 @@ function film() {
     xr = ren.xr.enabled;
   ren.xr.enabled = false;
   ren.setRenderTarget(shot);
-  ren.setClearColor(glare > 0.05 ? new T.Color(glare * 0.5, glare * 0.5, glare * 0.5) : 0x030303);
+  ren.setClearColor(0x030303);
   ren.clear();
   ren.render(out, eyeCam);
   ren.setRenderTarget(was);
@@ -1279,7 +1503,6 @@ function frame(now) {
     recentre();
     placed = true;
   }
-  if (nudge) act(S, 'tilt', S.tilt + nudge * dt * 45);
   tick(S, dt);
   lamp = S.over ? {} : lamps(S);
   for (const x of S.ev.splice(0)) {
@@ -1302,8 +1525,8 @@ function frame(now) {
       continue;
     }
     snd.play(x);
-    if (['ding', 'bump', 'burst', 'trip', 'eject', 'lost'].includes(x)) {
-      shake = Math.max(shake, { ding: 0.35, bump: 0.8, burst: 0.7, trip: 0.5 }[x] ?? 1);
+    if (['ding', 'bump', 'burst', 'trip', 'eject', 'lost', 'boost'].includes(x)) {
+      shake = Math.max(shake, { ding: 0.35, bump: 0.8, burst: 0.7, trip: 0.5, boost: 0.6 }[x] ?? 1);
       for (const o of ptr) buzz(o, Math.min(1, 0.3 + shake), 60 + shake * 160);
     }
     if (x === 'lost') bulb.hit = clock;
@@ -1344,7 +1567,7 @@ function frame(now) {
   flick += ((shake > 0.25 && Math.random() < 0.5 ? 0.25 : 1) - flick) * Math.min(1, dt * 30);
   shake *= Math.exp(-dt * 4);
   const quiet = S.silent,
-    threat = p && (lamp.torpedo ? 3 : lamp.laser ? 2 : lamp.light ? 1 : 0);
+    threat = p && (lamp.torpedo ? 3 : lamp.fixed ? 2 : lamp.echo ? 1 : 0);
   bulb.color.setRGB(0.62, 0.78, 1);
   bulb.intensity = p * flick * (quiet ? 0.22 : 1.5);
   sky.intensity = (0.22 + 0.5 * p * (quiet ? 0.2 : 1)) * (0.5 + 0.5 * flick);
@@ -1365,7 +1588,7 @@ function frame(now) {
   shell.position.set(0, 0, 0);
   const j = shake * 0.004;
   scene.position.set((Math.random() - 0.5) * j, (Math.random() - 0.5) * j, 0);
-  const T1 = (S.w.ts || []).filter((t) => t.state === 'live'),
+  const T1 = S.w.fish.filter((t) => S.track?.o === t),
     eta =
       live(S, 'sensors') && T1.length
         ? Math.min(...T1.map((t) => L3(sub(t.p, S.w.s.p)) / Math.max(5, L3(sub(t.v, S.w.s.v))) / 2.4))
@@ -1375,11 +1598,12 @@ function frame(now) {
     spool: S.spool,
     silent: S.silent,
     pumps: live(S, 'pumps') && !S.silent,
-    push: L3(S.w.s.a) / 2.35,
+    push: S.push,
     gun: S.shooting,
     ear: h && {
       hiss: Math.min(1, 0.2 + (S.w.s.sig || 0)),
       drive: Math.max(0, ...h.filter((c) => c.kind === 'hunter').map((c) => c.n)),
+      screw: Math.max(0, ...h.filter((c) => c.kind === 'torpedo').map((c) => c.n)),
     },
     torpedo: S.over ? null : eta,
   });

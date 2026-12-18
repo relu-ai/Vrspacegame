@@ -876,4 +876,4 @@ function hunter(w, e, dt) {
     c.R = e.R;
   } else c.heat *= Math.exp(-dt / 4);
 }
-export { carries, arrive, hunt, FOE };
+export { carries, arrive, hunt, hear, imagine, FOE };
