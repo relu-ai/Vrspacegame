@@ -293,10 +293,14 @@ def the_whole_job(h):
     assert h.js('G_.w.job.state') == 'find'
     h.js("""(()=>{const w=G_.w;w.s.v=[0,0,0];for(let i=0;i<500;i++){const a=i*2.4,y=1-2*((i%25)+.5)/25,r=Math.sqrt(1-y*y),
       P=w.s.p.map((x,k)=>x+[Math.cos(a)*r,y,Math.sin(a)*r][k]*60);if(G_.clear(w,w.s.p,P)){w.job.box.p=P;break}}})()""")
-    h.until('G_.w.job.fixAt>0', 60)
     h.js('G_.w.s.p=G_.w.job.box.p.map((v,i)=>v+(i?0:2));G_.w.s.v=[0,0,0]')
+    h.until('G_.w.job.fixAt>0', 20)
     h.until('G_.w.job.hold>3', 40)
     h.shot('winch')
+    h.js('window.Q=[...G_.w.s.p];G_.w.s.p=G_.w.job.box.p.map((v,i)=>v+(i?0:25))')
+    h.wait(2500)
+    h.shot('near')
+    h.js('G_.w.s.p=Q;G_.w.s.v=[0,0,0]')
     h.until("G_.w.job.state==='carry'", 60)
     assert h.js('!G_.w.clang') and h.js('G_.w.s.mass') > 1.5
     h.shot('carrying')

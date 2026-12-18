@@ -1,10 +1,10 @@
 // The job: find a box that keeps calling out, get it aboard, and take it to the drop.
-import { L3, sub, mad, mul, near, clear } from './sim.js';
+import { L3, sub, mad, mul, near } from './sim.js';
 const JOB = {
   near: 380, // the box is at least this far from you (95 km)
   far: 460, // and at most this (115 km)
   beat: 18, // sim seconds between its calls: five real ones. Hunters do not hear them
-  fix: 190, // with a clear line inside this (48 km), a call shows you exactly where it is
+  show: 40, // the sphere appears once you are this close (10 km)
   grab: 6, // radius of the sphere round the box (1.5 km). Be inside it
   slow: 3, // and how slow, compared with it
   hold: 11, // and for how long: three real seconds to winch it in, or to hand it over. Drift off and the winch runs back
@@ -56,14 +56,15 @@ function job(w, dt) {
   if (j.state === 'find') {
     const d = sub(j.box.p, s.p),
       D = L3(d);
-    // it calls out by itself. You see which way the call came from, and up close, with a clear line, exactly where it is
+    // it calls out by itself. All you get is which way the call came from
     if (w.time > j.due) {
       j.due = w.time + JOB.beat;
-      const sure = D < JOB.fix && clear(w, s.p, j.box.p);
-      j.answer = { u: mul(d, 1 / (D || 1)), R: D, at: w.time, rough: sure ? 0 : 0.02 };
-      const first = !(j.fixAt > 0);
-      if (sure) j.fixAt = w.time;
-      w.ev.push(sure && first ? 'found' : 'answer');
+      j.answer = { u: mul(d, 1 / (D || 1)), R: D, at: w.time, rough: 0.02 };
+      w.ev.push('answer');
+    }
+    if (D < JOB.show && !(j.fixAt > 0)) {
+      j.fixAt = w.time;
+      w.ev.push('found');
     }
     if (D < JOB.grab && L3(s.v) < JOB.slow) {
       j.hold = (j.hold || 0) + dt;

@@ -24,7 +24,7 @@ It is a prototype, built to find out what makes the idea frightening and fun bef
 
 Somewhere out there is a box. Find it, take it aboard, and carry it to the marker. Your ship has no weapons.
 
-1. **Ping** (X). The box only answers a ping. From far away, or with rock in between, you get a patch of sky it is somewhere in. With a clear line inside 48 km you see exactly where it is. Everyone else hears the ping too.
+1. **Ping** (X). The box only answers a ping. From far away, or with rock in between, you get a patch of sky it is somewhere in. That is all the help you get. The box itself is small and dark, with a dim green light that blinks, and rocks can hide it. The sphere round it appears once you are within 10 km. Everyone else hears the ping too.
 2. **Take it.** Fly into the sphere round it and stop inside for three seconds while it is winched in. The sphere fills from the bottom up, and turns red if you are moving too fast. Taking it makes no noise anyone else can hear.
 3. **Carry it** to the second sphere and stop inside for three seconds. While a sphere is far off it waits near the edge of your view, in the right direction. With the box aboard your ship is 1.6 times as heavy: slower to speed up, slower to stop and slower to turn.
 

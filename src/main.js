@@ -1316,7 +1316,7 @@ function event(x) {
     const a = w.job.answer,
       near = 1 - Math.min(1, a.R / 560),
       n = x === 'found' ? 4 : 2;
-    marks.push({ u: a.u, t: clock, c: GREEN });
+    if (x === 'answer') marks.push({ u: a.u, t: clock, c: GREEN });
     vt.fromArray(a.u).applyQuaternion(tank.quaternion);
     const out = au?.c.createStereoPanner?.();
     if (out) {
@@ -1980,7 +1980,12 @@ const box = (() => {
   m.matrixAutoUpdate = false;
   m.frustumCulled = l.frustumCulled = false;
   tank.add(m);
-  return { m, l, U };
+  const lamp = new T.Sprite(heat.material.clone());
+  lamp.material.color.setRGB(0.25, 1.4, 0.9);
+  lamp.material.depthTest = true;
+  lamp.visible = false;
+  pit.add(lamp);
+  return { m, l, U, lamp };
 })();
 // a target you fly into: a hairline globe at its real size. While you hold still inside, it fills from the bottom up
 function globe(c, r, j, inside, al) {
@@ -2008,7 +2013,8 @@ function globe(c, r, j, inside, al) {
 }
 function mission(eye) {
   const j = w.job;
-  box.m.visible = false;
+  box.m.visible = box.lamp.visible = false;
+  box.l.visible = true;
   if (!j || w.over) return;
   const put = (p, n, glow) => {
     const A = unit3(cross3(n, Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])),
@@ -2022,28 +2028,22 @@ function mission(eye) {
     box.l.material.opacity = 0.15 + 0.85 * glow;
   };
   if (j.state === 'find') {
-    const a = j.answer,
-      age = a ? (w.time - a.at) / 3.6 : 99,
-      rel = sub(j.box.p, w.s.p),
-      D = L3(rel);
-    // between calls, a small green diamond on the sphere keeps the last one's direction
-    if (a) {
-      const R = RING / zoom,
-        u = a.u,
-        A = unit3(cross3(u, Math.abs(u[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])),
-        B = cross3(u, A),
-        z = 0.09 * R,
-        c = mul(u, R),
-        q = [mad(c, A, z), mad(c, B, z), mad(c, A, -z), mad(c, B, -z)];
-      for (let i = 0; i < 4; i++) ink.add(q[i], q[(i + 1) % 4], GREEN, 0.95 - 0.1 * Math.min(5, age), 2.6);
-      ink.add(mul(u, R), mul(u, R * 1.25), GREEN, 0.9 - 0.1 * Math.min(5, age), 2.2);
+    const rel = sub(j.box.p, w.s.p),
+      D = L3(rel),
+      far = D * zoom;
+    // the box is simply there, dark, with a dim light that blinks. Rocks hide both
+    if (far < RAD * 0.85) {
+      put(rel, [0.8, 0.1, 0.6], 0);
+      box.l.visible = D < JOB.show;
+      const on = (clock % 1.5) / 0.3;
+      if (on < 1) {
+        box.lamp.visible = true;
+        box.lamp.position.copy(V(rel)).multiplyScalar(zoom).applyQuaternion(tank.quaternion).add(SHIP);
+        box.lamp.scale.setScalar(0.06 + 0.03 * far);
+        box.lamp.material.opacity = 0.9 * Math.sin(Math.PI * on);
+      }
     }
-    // once you have seen exactly where it is you can find the place again
-    if (j.fixAt > 0) {
-      const g = Math.max(0, 1 - (w.time - j.fixAt) / 36);
-      put(rel, [0.8, 0.1, 0.6], g);
-      marker(j.box.p, false, D < 40 ? 1 : 0.4 + 0.6 * g, JOB.grab);
-    }
+    if (D < JOB.show) globe(rel, JOB.grab, j, D < JOB.grab, Math.min(1, (JOB.show - D) / 8));
   } else {
     if (j.state === 'carry') {
       put(mul(nose, -(MYSIZE[0] / 2 + 0.85)), nose, 0.35 + 0.25 * Math.sin(clock * 5));
