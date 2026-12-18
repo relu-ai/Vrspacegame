@@ -1307,7 +1307,7 @@ function assign(n) {
   w.foes = [];
   w.foe = w.spot = null;
   w.foeAt = w.time + 3;
-  tell('Run ' + n + '. Find the box', 'Follow the green calls', 7);
+  tell('Run ' + n + '. Find the box', 'Look for a dim green light', 7);
 }
 function event(x) {
   const t = w.t,
@@ -1320,28 +1320,11 @@ function event(x) {
     buzz(0.45, 22);
     return;
   }
-  if (x === 'answer' || x === 'found') {
-    const a = w.job.answer,
-      near = 1 - Math.min(1, a.R / 560),
-      n = x === 'found' ? 4 : 2;
-    if (x === 'answer') marks.push({ u: a.u, t: clock, c: GREEN });
-    vt.fromArray(a.u).applyQuaternion(tank.quaternion);
-    const out = au?.c.createStereoPanner?.();
-    if (out) {
-      out.pan.value = Math.max(-0.9, Math.min(0.9, vt.x));
-      out.connect(au.vol);
-      // higher and louder the closer you are
-      for (let i = 0; i < n; i++)
-        setTimeout(
-          () => au && tone(520 + 700 * near + 180 * i, 0.16, 0.12 + 0.25 * near, out, 'triangle', 500 + 700 * near + 180 * i),
-          i * 130,
-        );
-    }
-    if (x === 'found') {
-      buzz(0.6, 120);
-      if (!w.job.told) tell('There it is', 'Stop inside the sphere');
-      w.job.told = true;
-    }
+  if (x === 'found') {
+    buzz(0.6, 120);
+    if (au) for (let i = 0; i < 4; i++) setTimeout(() => au && tone(1200 + 180 * i, 0.16, 0.3, au.vol, 'triangle'), i * 130);
+    if (!w.job.told) tell('There it is', 'Stop inside the sphere');
+    w.job.told = true;
     return;
   }
   if (x === 'taken') {
@@ -2551,19 +2534,21 @@ function draw() {
   const path = (A, c, a, wd) => {
     for (let i = 1; i < A.length; i++) ink.add(A[i - 1], A[i], c, a, wd);
   };
-  // dust to feel movement against
-  const G0 = 19;
-  for (let i = -4; i <= 4; i++)
-    for (let j = -4; j <= 4; j++)
-      for (let l = -4; l <= 4; l++) {
-        const q = [
-          (Math.round(s.p[0] / G0) + i) * G0 - s.p[0],
-          (Math.round(s.p[1] / G0) + j) * G0 - s.p[1],
-          (Math.round(s.p[2] / G0) + l) * G0 - s.p[2],
-        ];
-        if (v > 0.4) streak.add(q, mad(q, s.v, 0.35), DIM, Math.min(0.75, 0.3 + v * 0.06), 0.8);
-        else dust.add(q, [0.5, 0.52, 0.56], 0.5, 0.8);
-      }
+  if (FPV) {
+    // dust to feel movement against
+    const G0 = 19;
+    for (let i = -4; i <= 4; i++)
+      for (let j = -4; j <= 4; j++)
+        for (let l = -4; l <= 4; l++) {
+          const q = [
+            (Math.round(s.p[0] / G0) + i) * G0 - s.p[0],
+            (Math.round(s.p[1] / G0) + j) * G0 - s.p[1],
+            (Math.round(s.p[2] / G0) + l) * G0 - s.p[2],
+          ];
+          if (v > 0.4) streak.add(q, mad(q, s.v, 0.35), DIM, Math.min(0.75, 0.3 + v * 0.06), 0.8);
+          else dust.add(q, [0.5, 0.52, 0.56], 0.5, 0.8);
+        }
+  }
   for (const q of w.ts || []) {
     const tr = q.tr || [],
       n = tr.length;
@@ -3705,8 +3690,8 @@ btn.onclick = async () => {
     });
     document.body.classList.add('xr');
     flown = false;
-    if (FPV) tell('Run ' + w.job.run + '. Follow the green calls', 'Grip right to steer, grip left for speed', 12);
-    else tell('Run ' + w.job.run + '. Find the box', 'Follow the green calls', 8);
+    if (FPV) tell('Run ' + w.job.run + '. Look for a dim green light', 'Grip right to steer, grip left for speed', 12);
+    else tell('Run ' + w.job.run + '. Find the box', 'Look for a dim green light', 8);
     await ren.xr.setSession(s);
   } catch (e) {
     note.hidden = false;

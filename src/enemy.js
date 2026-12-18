@@ -42,10 +42,10 @@ const FOE = {
   beat: 21, // sim seconds between its pulses on patrol, give or take a fifth
   wave: 64, // how fast a pulse travels
   window: 1.4, // sim seconds you have to hold still as it passes
-  noise: 1100, // how far a full burn carries. A gentle one carries far less
+  noise: 550, // how far a full burn carries. A gentle one carries far less
   hush: 0.15, // anything gentler than this makes no sound worth hearing: about a third of the trigger
   echo: 1.5, // its own pulse picks a lit engine out of the rocks this many times further than it can hear it
-  clang: 1100, // how far a hard knock against a rock carries
+  clang: 550, // how far a hard knock against a rock carries
   alarm: 0.35, // how good its idea of where you are must be before it starts a hunt
   muffle: 0.6, // how much of that range is left when a rock is in the way
   start: 340, // arrives about this far away
@@ -57,7 +57,7 @@ const FOE = {
   arm: 170, // no torpedoes inside this (42 km): too close to be safe from its own blast. It comes in and uses its guns
   reload: 16, // sim seconds between torpedoes, give or take
 
-  ears: 1000, // hears your pulse this far
+  ears: 500, // hears your pulse this far
   touch: 32, // this close (8 km), with a clear view, it notices you whatever you do
   scan: 700, // range at which it can shoot, and at which its pulse finds an active ship
   sight: 640, // reach of the searchlight

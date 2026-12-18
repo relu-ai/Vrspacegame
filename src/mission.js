@@ -1,9 +1,8 @@
-// The job: find a box that keeps calling out, get it aboard, and take it to the drop.
+// The job: find a box by its dim blinking light, get it aboard, and take it to the drop.
 import { L3, sub, mad, mul, near } from './sim.js';
 const JOB = {
   near: 380, // the box is at least this far from you (95 km)
   far: 460, // and at most this (115 km)
-  beat: 18, // sim seconds between its calls: five real ones. Hunters do not hear them
   show: 40, // the sphere appears once you are this close (10 km)
   grab: 6, // radius of the sphere round the box (1.5 km). Be inside it
   slow: 3, // and how slow, compared with it
@@ -36,7 +35,6 @@ function brief(w, run) {
     state: 'find',
     box: { p: spot(w, w.s.p, JOB.near, JOB.far) },
     drop: null,
-    due: w.time + 8,
     t0: w.time,
     asked: w.pulsed,
     pings: 0, // yours
@@ -56,12 +54,7 @@ function job(w, dt) {
   if (j.state === 'find') {
     const d = sub(j.box.p, s.p),
       D = L3(d);
-    // it calls out by itself. All you get is which way the call came from
-    if (w.time > j.due) {
-      j.due = w.time + JOB.beat;
-      j.answer = { u: mul(d, 1 / (D || 1)), R: D, at: w.time, rough: 0.02 };
-      w.ev.push('answer');
-    }
+    // it makes no sound. All that gives it away is its light
     if (D < JOB.show && !(j.fixAt > 0)) {
       j.fixAt = w.time;
       w.ev.push('found');

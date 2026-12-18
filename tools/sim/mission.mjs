@@ -62,6 +62,10 @@ for (const run of (process.argv[2] || '1,2,3').split(',').map(Number))
         let c;
         const chased = (w.foes || []).some((e) => e.lock || e.spot > 0.1 || (e.light && e.R < 300)),
           gunned = (w.foes || []).some((e) => e.lock || e.spot > 0.1);
+        // the blinking light, when nothing is in the way. Until then they poke about in the direction the hunters are
+        const look = w.foe?.p ?? j.box.p;
+        if (j.state === 'find' && S.clear(w, w.s.p, j.box.p) && S.L3(S.sub(j.box.p, w.s.p)) < 400) guess = j.box.p;
+        else if (!guess && w.foe) guess = S.mad(w.s.p, unit(S.sub(look, w.s.p)), 150);
         if (j.answer && j.answer !== answer) {
           answer = j.answer;
           guess = answer.rough ? S.mad(w.s.p, answer.u, Math.min(answer.R * 0.6, 170)) : j.box.p;

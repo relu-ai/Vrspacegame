@@ -25,11 +25,11 @@ It is a prototype, built to find out what makes the idea frightening and fun bef
 
 Somewhere out there is a box. Find it, take it aboard, and carry it to the marker. Your ship has no weapons.
 
-1. **Ping** (X). The box only answers a ping. From far away, or with rock in between, you get a patch of sky it is somewhere in. That is all the help you get. The box itself is small and dark, with a dim green light that blinks, and rocks can hide it. The sphere round it appears once you are within 10 km. Everyone else hears the ping too.
+1. **Find it.** The box is small, dark and silent. All that gives it away is a dim green light that blinks, and rocks can hide it. Hunters patrol round it, so their pulses tell you roughly where to look. The sphere round it appears once you are within 10 km.
 2. **Take it.** Fly into the sphere round it and stop inside for three seconds while it is winched in. The sphere fills from the bottom up, and turns red if you are moving too fast. Taking it makes no noise anyone else can hear.
 3. **Carry it** to the second sphere and stop inside for three seconds. While a sphere is far off it waits near the edge of your view, in the right direction. With the box aboard your ship is 1.6 times as heavy: slower to speed up, slower to stop and slower to turn.
 
-The hunters start on patrol round the box, within about 30 km of it, and stay there until something gets their attention. Their pulses tell you roughly where to look, so listen before you ping. A ping will draw them off the box and on to you.
+The hunters start on patrol round the box, within about 30 km of it, and stay there until something gets their attention. Hunters are red, and so is everything they send. Your own ping (X) lights up the rocks and shows you the hunters, but any hunter within 125 km hears it and comes looking. You can win without using it.
 
 Then there is another box, and it gets harder. Die and you start the same run again with a new box.
 
@@ -83,7 +83,7 @@ Drag from the ship to fly, drag space to turn, scroll or pinch to zoom, `G` to p
 
 **Flight assist** (`src/cockpit.js`). The lever sets the speed you want, along the nose. The ship keeps its real momentum, and the assist pushes away the difference. Up to the click on the lever it never pushes hard enough for anyone to hear, so it is slow. Past the click it pushes harder and louder. The lever turns red whenever your engine can be heard. With the engine cut there is no assist: you go where you were going.
 
-**The view.** The cross is where the nose points. The ring is where you are really heading. The map shows rocks you have seen, hunters you have a clear line to, and the same arcs for pulses and calls as the main game.
+**The view.** The cross is where the nose points. The ring is where you are really heading. The map shows rocks you have seen, hunters you have a clear line to, and the same arcs for pulses as the main game.
 
 **What differs from the main game's rules**
 
@@ -102,22 +102,22 @@ On a flat screen: drag to steer, scroll or `W` and `S` for speed, `Q` and `E` to
 
 **What gives you away**
 
-- *Your engine*, by how hard you burn and which way. Side on, a quarter of full power carries about 27 km, half about 60, full about 350. Multiply by 1.5 if your exhaust points straight at the hunter, and by 0.6 if you are flying at it. A rock in the way cuts the range by 40%. Drifting is silent.
-- *Braking past half a squeeze.* A full squeeze carries about as far as a half burn, 65 km side on.
-- *Your ping.* It travels at a fixed speed, so a hunter 85 km away hears it about a second and a half later. It gives only a rough direction and distance, rougher from further off, and nothing about which way you are moving. So ping, then be somewhere else.
-- *Hitting a rock.* From about 60 km for a bump to 275 for a crash. Rocks do not muffle it.
-- *Light.* A searchlight that stays on you for half a second has you, however cold and quiet you are.
-- *Being close.* Inside 15 km with a clear view a hunter notices you without the light.
+- *Your engine*, by how hard you burn and which way. Up to about a third of full power is silent, whatever is listening. Side on, half power carries about 7 km, three quarters about 22 and full about 137. Multiply by 1.5 if your exhaust points straight at the hunter, and by 0.6 if you are flying at it. A rock in the way cuts the range by 40%. Drifting is silent.
+- *Braking past half a squeeze.* A full squeeze carries about 8 km side on.
+- *Your ping.* It carries 125 km. It travels at a fixed speed, so a hunter 85 km away hears it about a second and a half later. It gives only a rough direction and distance, rougher from further off, and nothing about which way you are moving. So ping, then be somewhere else.
+- *Hitting a rock.* From about 30 km for a bump to 137 for a crash. Rocks do not muffle it.
+- *Light.* A searchlight that stays on you for 0.8 seconds has you, however cold and quiet you are.
+- *Being close.* Inside 8 km with a clear view a hunter notices you without the light.
 
 **What you can see and hear.** Rocks and ships are dark shapes against a dark sky. A hunter is drawn like any other object and is hidden when a rock is in front of it. Your ping lights up what it touches for a few seconds, hunters included. You hear their pulses, quieter with distance, and a mark on your sphere shows where each came from.
 
 **A hunter on patrol** has its light off. It works from rock to rock around the last trace it had, ever wider as that ages, and sends a pulse every 5 to 7 seconds. The pulse finds you only if your engine is lit as it passes. A faint noise makes it drift over for a look.
 
-**A hunter that has heard something** turns on its light, which takes a second to warm up. The beam is 8 degrees wide and reaches 160 km. It imagines 120 places you could be, drifting the way you might be drifting. It crosses off the ones it can see are empty, and when most of those left are behind rock it flies round to look there. If it runs out of ideas it thinks wider. After 30 seconds with nothing it goes back to patrol.
+**A hunter that has heard something** turns on its light, which takes a second to warm up. The beam is 8 degrees wide and reaches 160 km. It imagines 120 places you could be, drifting the way you might be drifting. It crosses off the ones it can see are empty, and when most of those left are behind rock it flies round to look there. If it runs out of ideas it thinks wider. After 22 seconds with nothing it goes back to patrol.
 
-**Torpedoes** are for beyond 42 km, where guns are easy to dodge. After the light has you, the laser holds you for under a second and then one leaves. They keep their momentum like a ship, with a thruster slightly stronger than yours, and they lead your turns. The laser is what guides them: break the line and they fly to where they last had you and go off there. If your engine is still loud, the hunter keeps sending them to the noise. A rock stops one. About a second from impact they commit, and you hear the countdown. Inside 3.75 km of the fireball with nothing in between, you die. Further out the shock breaks and throws rocks, splinters wear down your hull, and the haze hides you from lights and lasers for a while.
+**Torpedoes** are for beyond 42 km. After the light has you, the laser holds you for under a second and then one leaves. They keep their momentum like a ship, with a thruster slightly stronger than yours, and they lead your turns. The laser is what guides them: break the line and they fly to where they last had you and go off there. If your engine is still loud, the hunter keeps sending them to the noise. A rock stops one. About a second from impact they commit, and you hear the countdown. Inside 3.75 km of the fireball with nothing in between, you die. Further out the shock breaks and throws rocks, splinters wear down your hull, and the haze hides you from lights and lasers for a while.
 
-**Guns** are for inside 41 km. You hear the barrels spin up for half a second, then get bursts of up to 1.4 seconds, then about a second while they cool. Each burst starts wide and walks in on you. Every round is a real object: it can miss, and it can be dodged. From 40 km it takes a second and a half to reach you, and close in hardly any time at all. Sit still and they will kill you at any range. About 30 hits kill you. Rounds smash into rocks without breaking them, and dust does not stop them. The guns lead you by a speed that is about a third of a second out of date, so changing course makes them miss. They keep firing for half a second at the place where they lost you.
+**Guns** are for inside 72 km, so between 42 and 72 you can get both. They are at their best inside 27 km. At 45 km they scatter twice as widely, and at 70 about three and a half times. You hear the barrels spin up for half a second, then get bursts of up to 1.4 seconds, then about a second while they cool. Each burst starts wide and walks in on you. Every round is a real object: it can miss, and it can be dodged. From 40 km it takes a second and a half to reach you, and close in hardly any time at all. Sit still and they will wear you down. About 45 hits kill you. Rounds smash into rocks without breaking them, and dust does not stop them. The guns lead you by a speed that is about a third of a second out of date, so changing course makes them miss. They keep firing for half a second at the place where they lost you.
 
 **What tends to work.** Against a torpedo, burn hard across its path. Against guns, get behind a rock, then keep going. Against the light, be behind something before it comes round. Then go cold.
 
@@ -137,14 +137,13 @@ No hunter reads your position and acts on it, except through the senses above. T
 
 **Helps you**
 
-- You start each life with one free ping. The box answers it and the hunters do not hear it.
+- You start each life with one free ping that the hunters do not hear.
 - When you deliver, every hunter disappears and new ones start round the next box.
 - Your brakes are far stronger than they should be, and silent up to half a squeeze, so you can get the ship back under control.
 - Time slows to about a third while you hold or turn the view. Hunters slow down too.
 - Your hull repairs itself when nothing has hit you for a few seconds.
 - The field is cleared and you are moved clear of rocks when you restart.
 - Your ping marks the direction of every hunter within 190 km on your sphere, even through rock. You see the ship itself only with a clear view.
-- The box answers only you. Hunters never learn about it.
 - A nuke going off close to where a hunter thinks you are makes it lose its lock and hold fire for a few seconds.
 - The box and the marker are always placed in open space, near a rock to hide behind.
 
@@ -242,7 +241,7 @@ Simple autopilots fly against the real rules, which is how the balance was set. 
 | `npm run sim:search` | How fast does it find you after a ping, and does it ever find a ship that stayed quiet? |
 | `npm run sim:physics` | Do repeated blasts stay stable? |
 
-Some take several minutes. When the balance was last set, over 10 to 14 games each, the careful pilots finished run 1 about nine times in ten and run 2 about one time in three. The sprinter managed about two in three and one in ten. They play worse than a person in most ways: they do not listen, learn or plan.
+Some take several minutes. The pilots cannot see, so they are told where the box is whenever they have a clear line to it. They play worse than a person in most ways: they do not listen, learn or plan.
 
 ## Headset tests
 
