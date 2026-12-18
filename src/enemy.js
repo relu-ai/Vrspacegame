@@ -38,11 +38,12 @@ const unit = (a) => {
 const FOE = {
   footsteps: false, // true: on patrol it only hears your engine as one of its pulses passes you, so you can move between them
   bold: true, // never hides or goes dark. Set false for the stealthy hunter
-  salvo: 2, // torpedoes each hunter may have in the air. The run you are on can lower it to 1
+  salvo: 1, // torpedoes in the air at once, counting every hunter's
   beat: 21, // sim seconds between its pulses on patrol, give or take a fifth
   wave: 64, // how fast a pulse travels
   window: 1.4, // sim seconds you have to hold still as it passes
-  noise: 1400, // how far a full burn carries. A gentle one carries far less: a quarter trigger about 8% of this
+  noise: 1100, // how far a full burn carries. A gentle one carries far less
+  hush: 0.15, // anything gentler than this makes no sound worth hearing: about a third of the trigger
   echo: 1.5, // its own pulse picks a lit engine out of the rocks this many times further than it can hear it
   clang: 1100, // how far a hard knock against a rock carries
   alarm: 0.35, // how good its idea of where you are must be before it starts a hunt
@@ -57,16 +58,16 @@ const FOE = {
   reload: 16, // sim seconds between torpedoes, give or take
 
   ears: 1000, // hears your pulse this far
-  touch: 60, // this close (15 km), with a clear view, it notices you whatever you do
+  touch: 32, // this close (8 km), with a clear view, it notices you whatever you do
   scan: 700, // range at which it can shoot, and at which its pulse finds an active ship
   sight: 640, // reach of the searchlight
   half: 0.07, // half-angle of the searchlight, radians
   sweep: 0.12, // fastest it turns the light while searching, radians per sim second
-  catch: 1.8, // sim seconds the light has to stay on you before it has you. It stops and follows you while it makes up its mind
+  catch: 2.9, // sim seconds the light has to stay on you before it has you. It stops and follows you while it makes up its mind
   hold: 2, // sim seconds it holds its laser on you before firing
   warm: 4, // sim seconds the light takes to come up, and you hear it
   call: 0.2, // how well your pulse gives you away, close to it
-  patience: 110, // sim seconds it keeps seeking without a sound or a glimpse
+  patience: 80, // sim seconds it keeps seeking without a sound or a glimpse
   ghosts: 120, // how many places you could be it keeps in mind while it searches
   radio: 700, // hunters this close tell each other what they know, roughly
   tubes: 1e9,
@@ -223,7 +224,7 @@ const afresh = (w, e) => {
   imagine(w, e, FOE.ghosts);
 };
 // how far an engine carries to it while it hunts
-const carries = (sig) => FOE.noise * Math.pow(sig, 1.2);
+const carries = (sig) => FOE.noise * Math.pow(Math.max(0, (sig - FOE.hush) / (1 - FOE.hush)), 1.3);
 function listen(w, e) {
   const q = e.wave;
   if (!q) return;
@@ -416,9 +417,8 @@ function tail(w, e, dt, u, R) {
   shoot(w, e, u, R, 0.4, 14, FOE.bold ? FOE.hold : 4.5);
 }
 // before it fires it has to hold you in its targeting beam. You hear that. Break the line and it starts again
-const flying = (w, e) =>
-  (w.ts || []).filter((t) => t.state === 'live' && t.by === e).length +
-  (w.t.state === 'live' && w.t.by === e && !(w.ts || []).includes(w.t) ? 1 : 0);
+const flying = (w) =>
+  (w.ts || []).filter((t) => t.state === 'live').length + (w.t.state === 'live' && !(w.ts || []).includes(w.t) ? 1 : 0);
 function shoot(w, e, u, R, q, min, hold = 5.5) {
   const ok =
     w.time - e.seen < 1 &&
@@ -426,7 +426,7 @@ function shoot(w, e, u, R, q, min, hold = 5.5) {
     R > (FOE.bold ? FOE.arm : min) &&
     R < 620 &&
     e.tubes > 0 &&
-    flying(w, e) < (w.salvo ?? FOE.salvo) &&
+    flying(w) < FOE.salvo &&
     w.time > e.cool &&
     !w.over &&
     e.open &&
@@ -454,7 +454,7 @@ function shoot(w, e, u, R, q, min, hold = 5.5) {
       R > FOE.arm &&
       R < 400 &&
       e.tubes > 0 &&
-      flying(w, e) < (w.salvo ?? FOE.salvo) &&
+      flying(w) < FOE.salvo &&
       w.time > e.cool &&
       !w.over &&
       w.rnd() < e.dt / 16

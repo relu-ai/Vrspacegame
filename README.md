@@ -32,15 +32,15 @@ The hunters start on patrol round the box, within about 30 km of it, and stay th
 
 Then there is another box, and it gets harder. Die and you start the same run again with a new box.
 
-| Run | Hunters | Torpedoes each may have in the air |
-|---|---|---|
-| 1 | 1 | 1 |
-| 2 | 1 | 2 |
-| 3 | 2 | 1 |
-| 4 | 2 | 2 |
-| 5, 6 | 3 | 1, then 2 |
-| 7, 8 | 4 | 1, then 2 |
-| 9 on | 5 | 1 and 2 in turn |
+| Run | Hunters |
+|---|---|
+| 1 | 1 |
+| 2, 3 | 2 |
+| 4, 5 | 3 |
+| 6, 7 | 4 |
+| 8 on | 5 |
+
+However many hunters there are, only one torpedo is ever in the air.
 
 ### Controls (Quest controllers)
 
@@ -212,7 +212,7 @@ Simple autopilots fly against the real rules, which is how the balance was set. 
 | `npm run sim:search` | How fast does it find you after a ping, and does it ever find a ship that stayed quiet? |
 | `npm run sim:physics` | Do repeated blasts stay stable? |
 
-Some take several minutes. When the balance was last set, over a dozen games each, the careful pilots finished run 1 about one time in six and the sprinter never did. They play worse than a person in most ways: they do not listen, learn or plan.
+Some take several minutes. When the balance was last set, over 10 to 14 games each, the careful pilots finished run 1 about nine times in ten and run 2 about one time in three. The sprinter managed about two in three and one in ten. They play worse than a person in most ways: they do not listen, learn or plan.
 
 ## Headset tests
 

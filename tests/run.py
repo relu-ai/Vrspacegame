@@ -261,7 +261,7 @@ def parking_on_the_hunter_gets_you_shot(h):
 
 def guns_are_stopped_by_rock(h):
     h.wait(2000)
-    h.place_hunter(60, quiet=False)
+    h.place_hunter(28, quiet=False)
     h.until('G_.w.rounds?.length>5', 60)
     h.shot('guns')
     n = h.js('G_.w.rocks.length')
@@ -288,14 +288,11 @@ def the_whole_job(h):
     h.wait(2000)
     h.js('G_.w.want=0;G_.w.foeAt=null')
     asked = h.js('G_.w.job.pings')
-    h.until('G_.w.job.answer', 90)  # the scan you arrive with
+    h.until('G_.w.job.answer', 90)  # it calls by itself
+    h.shot('call')
     assert h.js('G_.w.job.state') == 'find'
     h.js("""(()=>{const w=G_.w;w.s.v=[0,0,0];for(let i=0;i<500;i++){const a=i*2.4,y=1-2*((i%25)+.5)/25,r=Math.sqrt(1-y*y),
       P=w.s.p.map((x,k)=>x+[Math.cos(a)*r,y,Math.sin(a)*r][k]*60);if(G_.clear(w,w.s.p,P)){w.job.box.p=P;break}}})()""")
-    h.wait(3000)
-    assert h.js('!(G_.w.job.fixAt>0)'), 'it should say nothing until you ping'
-    h.until('G_.dim<.02', 200)
-    h.scan()
     h.until('G_.w.job.fixAt>0', 60)
     h.js('G_.w.s.p=G_.w.job.box.p.map((v,i)=>v+(i?0:2));G_.w.s.v=[0,0,0]')
     h.until('G_.w.job.hold>3', 40)
@@ -306,7 +303,7 @@ def the_whole_job(h):
     h.js('G_.w.s.p=G_.w.job.drop.p.map((v,i)=>v+(i?0:3));G_.w.s.v=[0,0,0]')
     h.until("G_.w.job.state==='done'", 60)
     h.until('G_.w.job.run===2', 60)
-    assert h.js("G_.w.job.state==='find'&&G_.w.salvo===2&&G_.w.s.mass===1")
+    assert h.js("G_.w.job.state==='find'&&G_.w.s.mass===1")
     # and dying starts the same run again
     h.js("(()=>{const w=G_.w;for(let i=0;i<200&&!w.over;i++){const a=i*2.4,y=1-2*(i%20)/20,r=Math.sqrt(1-y*y),p=w.s.p.map((x,k)=>x+[Math.cos(a)*r,y,Math.sin(a)*r][k]*5);if(G_.clear(w,p,w.s.p)){w.t.p=p;G_.burst(w,null)}}})()")
     h.until('!G_.w.over', 60)

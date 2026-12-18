@@ -1,22 +1,18 @@
-// The job: find a box that only answers a ping, get it aboard, and take it to the drop.
+// The job: find a box that keeps calling out, get it aboard, and take it to the drop.
 import { L3, sub, mad, mul, near, clear } from './sim.js';
 const JOB = {
   near: 380, // the box is at least this far from you (95 km)
   far: 460, // and at most this (115 km)
-  ears: 560, // it answers a ping from within this (140 km)
-  fix: 190, // with a clear line inside this (48 km), the answer shows you exactly where it is
+  beat: 18, // sim seconds between its calls: five real ones. Hunters do not hear them
+  fix: 190, // with a clear line inside this (48 km), a call shows you exactly where it is
   grab: 6, // radius of the sphere round the box (1.5 km). Be inside it
   slow: 3, // and how slow, compared with it
   hold: 11, // and for how long: three real seconds to winch it in, or to hand it over. Drift off and the winch runs back
   mass: 1.6, // with the box aboard you are this many times heavier
   drop: 8, // radius of the sphere at the drop (2 km)
-  wave: 64,
 };
-// how the runs get harder: one hunter with one torpedo in the air, then two torpedoes, then another hunter, and so on
-const threat = (run) => ({
-  hunters: Math.min(5, 1 + ((run - 1) >> 1)),
-  salvo: run % 2 ? 1 : 2,
-});
+// how the runs get harder: another hunter every second run
+const threat = (run) => ({ hunters: Math.min(5, 1 + (run >> 1)) });
 const any = (r) => {
   let v;
   do v = [r() * 2 - 1, r() * 2 - 1, r() * 2 - 1];
@@ -40,9 +36,10 @@ function brief(w, run) {
     state: 'find',
     box: { p: spot(w, w.s.p, JOB.near, JOB.far) },
     drop: null,
-    asked: w.pulsed,
+    due: w.time + 8,
     t0: w.time,
-    pings: 0,
+    asked: w.pulsed,
+    pings: 0, // yours
     fixAt: -1e9,
   };
   w.s.mass = 1;
@@ -52,26 +49,21 @@ function job(w, dt) {
   const j = w.job,
     s = w.s;
   if (!j || w.over) return;
+  if (w.pulsed !== j.asked) {
+    j.asked = w.pulsed;
+    j.pings++;
+  }
   if (j.state === 'find') {
     const d = sub(j.box.p, s.p),
       D = L3(d);
-    if (w.pulsed !== j.asked) {
-      j.asked = w.pulsed;
-      j.pings++;
-      // out and back at the speed of the pulse
-      j.due = D < JOB.ears ? w.time + (2 * D) / JOB.wave : null;
-      j.from = [...s.p];
-    }
-    if (j.due && w.time > j.due) {
-      j.due = null;
-      // far off, or with rock in the way, you only get a rough direction: the further, the rougher
+    // it calls out by itself. You see which way the call came from, and up close, with a clear line, exactly where it is
+    if (w.time > j.due) {
+      j.due = w.time + JOB.beat;
       const sure = D < JOB.fix && clear(w, s.p, j.box.p);
-      j.answer = { u: mul(d, 1 / (D || 1)), R: D, at: w.time, rough: sure ? 0 : 0.06 + 0.3 * Math.min(1, D / JOB.ears) };
-      if (!sure) {
-        const q = mad(j.answer.u, any(w.rnd), j.answer.rough * w.rnd());
-        j.answer.u = mul(q, 1 / L3(q));
-      } else j.fixAt = w.time;
-      w.ev.push(sure ? 'found' : 'answer');
+      j.answer = { u: mul(d, 1 / (D || 1)), R: D, at: w.time, rough: sure ? 0 : 0.02 };
+      const first = !(j.fixAt > 0);
+      if (sure) j.fixAt = w.time;
+      w.ev.push(sure && first ? 'found' : 'answer');
     }
     if (D < JOB.grab && L3(s.v) < JOB.slow) {
       j.hold = (j.hold || 0) + dt;

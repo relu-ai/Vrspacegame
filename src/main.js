@@ -46,12 +46,13 @@ const TAU = Math.PI * 2,
         a = i * 2.39996;
       return [Math.cos(a) * r, y, Math.sin(a) * r];
     });
-// Rocks are grey. Everything else is orange except the torpedo alert and the hunter's beam (RED)
+// Rocks are grey, you and your instruments are orange, hunters and everything they send are RED, and the job is GREEN
 const INK = [1, 0.6, 0.16],
   DIM = [0.72, 0.36, 0.08],
   PALE = [0.95, 0.5, 0.12],
   WARN = [1, 0.86, 0.58],
-  RED = [1, 0.13, 0.1];
+  RED = [1, 0.13, 0.1],
+  GREEN = [0.25, 1, 0.45];
 // ---------- scene
 const ren = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 ren.setClearColor(0x05040b);
@@ -784,7 +785,7 @@ const Hull = () => {
       uA: { value: 1 },
       uL: { value: 1 },
       uS: { value: 9 },
-      uT: { value: new T.Vector3(1, 0.55, 0.14) },
+      uT: { value: new T.Vector3(1, 0.16, 0.1) },
       uD: { value: new T.Vector3(1, 0, 0) },
     },
     m = new T.Mesh(
@@ -795,7 +796,7 @@ const Hull = () => {
         vertexShader:
           'varying vec3 wp,lp;void main(){lp=position;vec4 w=modelMatrix*vec4(position,1.);wp=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
         fragmentShader:
-          'uniform vec4 uNuke;uniform float uA,uS,uL;uniform vec3 uT,uD;varying vec3 wp,lp;void main(){if(uA<.99&&fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5)>uA)discard;vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cameraPosition-wp)<0.)n=-n;vec3 b=vec3(.3,.29,.31);if(lp.x<-3.93)b*=.45;float l=.3+.75*max(0.,dot(n,normalize(vec3(.35,.8,.45))))+.25*max(0.,dot(n,normalize(vec3(-.6,-.2,.5))));vec3 c=b*l*(.3+.3*uL);if(uNuke.w>.004){vec3 q=uNuke.xyz-wp;float d=length(q);c+=vec3(1.,.96,.9)*uNuke.w*max(0.,dot(n,q/d))/(1.+d*d*2.2);}if(uS<6.){float x=dot(lp,uD)/4.*.5+.5,e=uS/.75-x*1.15,ln=fract(x*16.);float L=exp(-abs(e)*16.),tail=e>0.?exp(-uS*2.2):0.;c=mix(c,c*.35,tail*.8);c+=mix(uT,vec3(1.),.55)*L*1.4+uT*tail*(.16+1.05*smoothstep(.5,.7,ln)*(1.-smoothstep(.85,1.,ln)));}gl_FragColor=vec4(c,1.);}',
+          'uniform vec4 uNuke;uniform float uA,uS,uL;uniform vec3 uT,uD;varying vec3 wp,lp;void main(){if(uA<.99&&fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5)>uA)discard;vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cameraPosition-wp)<0.)n=-n;vec3 b=vec3(.52,.13,.11);if(lp.x<-3.93)b*=.45;float l=.3+.75*max(0.,dot(n,normalize(vec3(.35,.8,.45))))+.25*max(0.,dot(n,normalize(vec3(-.6,-.2,.5))));vec3 c=b*l*(.3+.3*uL);if(uNuke.w>.004){vec3 q=uNuke.xyz-wp;float d=length(q);c+=vec3(1.,.96,.9)*uNuke.w*max(0.,dot(n,q/d))/(1.+d*d*2.2);}if(uS<6.){float x=dot(lp,uD)/4.*.5+.5,e=uS/.75-x*1.15,ln=fract(x*16.);float L=exp(-abs(e)*16.),tail=e>0.?exp(-uS*2.2):0.;c=mix(c,c*.35,tail*.8);c+=mix(uT,vec3(1.),.55)*L*1.4+uT*tail*(.16+1.05*smoothstep(.5,.7,ln)*(1.-smoothstep(.85,1.,ln)));}gl_FragColor=vec4(c,1.);}',
       }),
     );
   const l = new T.LineSegments(e, new T.LineBasicMaterial({ color: 0xff7fb4, transparent: true, depthWrite: false }));
@@ -1294,12 +1295,11 @@ function assign(n) {
   const h = threat(n),
     fixed = new URLSearchParams(location.search).get('hunters');
   w.want = Math.max(0, Math.min(6, fixed === null ? h.hunters : +fixed || 0));
-  w.salvo = h.salvo;
   // the last lot are gone, and the new ones are already on patrol round the new box
   w.foes = [];
   w.foe = w.spot = null;
   w.foeAt = w.time + 3;
-  tell('Run ' + n + '. Find the box', 'It only answers a ping', 7);
+  tell('Run ' + n + '. Find the box', 'Follow the green calls', 7);
 }
 function event(x) {
   const t = w.t,
@@ -1314,8 +1314,9 @@ function event(x) {
   }
   if (x === 'answer' || x === 'found') {
     const a = w.job.answer,
-      near = 1 - Math.min(1, a.R / JOB.ears),
+      near = 1 - Math.min(1, a.R / 560),
       n = x === 'found' ? 4 : 2;
+    marks.push({ u: a.u, t: clock, c: GREEN });
     vt.fromArray(a.u).applyQuaternion(tank.quaternion);
     const out = au?.c.createStereoPanner?.();
     if (out) {
@@ -1940,7 +1941,7 @@ function marker(P, fast, al, r0) {
   const p0 = sub(P, w.s.p),
     p = mul(p0, Math.min(1, 4.2 / zoom / (L3(p0) || 1))),
     f = [p[0], 0, p[2]],
-    c = fast ? WARN : INK,
+    c = fast ? WARN : GREEN,
     n = 14,
     r = Math.max(r0, 0.035 / zoom); // never too small to find when zoomed out
   globe(p, r, w.job, L3(p0) < r0, al);
@@ -1984,7 +1985,7 @@ const box = (() => {
 // a target you fly into: a hairline globe at its real size. While you hold still inside, it fills from the bottom up
 function globe(c, r, j, inside, al) {
   const slow = L3(w.s.v) < JOB.slow,
-    col = inside && !slow ? RED : INK,
+    col = inside && !slow ? RED : GREEN,
     k = (j.hold || 0) / JOB.hold,
     F = inside ? 1 : 0.55,
     x = [1, 0, 0],
@@ -2016,8 +2017,8 @@ function mission(eye) {
     // prettier-ignore
     box.m.matrix.set(n[0], A[0], B[0], p[0], n[1], A[1], B[1], p[1], n[2], A[2], B[2], p[2], 0, 0, 0, 1);
     box.m.matrixWorldNeedsUpdate = true;
-    box.U.uT.value.set(1, 0.62, 0.2).multiplyScalar(0.12 + 0.75 * glow);
-    box.l.material.color.setRGB(1, 0.7, 0.3);
+    box.U.uT.value.set(0.3, 1, 0.5).multiplyScalar(0.12 + 0.75 * glow);
+    box.l.material.color.setRGB(0.3, 1, 0.5);
     box.l.material.opacity = 0.15 + 0.85 * glow;
   };
   if (j.state === 'find') {
@@ -2025,16 +2026,17 @@ function mission(eye) {
       age = a ? (w.time - a.at) / 3.6 : 99,
       rel = sub(j.box.p, w.s.p),
       D = L3(rel);
-    // a far answer: a patch of sky that it is somewhere in, then nothing
-    if (a && a.rough && age < 5) {
-      const f = 0.5 * (1 - age / 5),
+    // between calls, a small green diamond on the sphere keeps the last one's direction
+    if (a) {
+      const R = RING / zoom,
         u = a.u,
         A = unit3(cross3(u, Math.abs(u[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])),
         B = cross3(u, A),
-        R = Math.min(440, 0.55 / zoom);
-      circle(mul(u, R), R * Math.tan(a.rough) * 1.15, INK, f, A, B);
-      ink.add(mul(u, R * 0.25), mul(u, R * 0.93), INK, 0.7 * f, 1.2);
-      chevrons(u, R * zoom * 0.95, 0.018, 3, INK, eye);
+        z = 0.09 * R,
+        c = mul(u, R),
+        q = [mad(c, A, z), mad(c, B, z), mad(c, A, -z), mad(c, B, -z)];
+      for (let i = 0; i < 4; i++) ink.add(q[i], q[(i + 1) % 4], GREEN, 0.95 - 0.1 * Math.min(5, age), 2.6);
+      ink.add(mul(u, R), mul(u, R * 1.25), GREEN, 0.9 - 0.1 * Math.min(5, age), 2.2);
     }
     // once you have seen exactly where it is you can find the place again
     if (j.fixAt > 0) {
@@ -2259,7 +2261,7 @@ function draw() {
       U.uD.value.set(dot3(d, n), dot3(d, A), dot3(d, B));
       hull.l.visible = b.lit > 0;
       hull.l.material.opacity = 0.75 * Math.min(1, 1.75 - since / 4) * al * b.lit;
-      hull.l.material.color.setRGB(0.9, 0.8, 0.66);
+      hull.l.material.color.setRGB(1, 0.22, 0.16);
     }
     // its engine is seen as heat
     const facing = aspect(e, mul(o, -1 / (D || 1)));
@@ -2281,7 +2283,7 @@ function draw() {
   // proximity sphere
   if (awake) {
     // where its pulse came from: arcs spreading from that spot on the sphere as it hits you
-    for (const { u, t } of marks) {
+    for (const { u, t, c = RED } of marks) {
       const pa = (clock - t) / 1.8,
         a = unit3(cross3(u, Math.abs(u[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0])),
         b = cross3(a, u);
@@ -2290,9 +2292,9 @@ function draw() {
         if (th < 0.04) continue;
         const f = (1 - pa) * (1 - i * 0.2),
           P = (g) => mul(mad(mad(mul(u, Math.cos(th)), a, Math.cos(g) * Math.sin(th)), b, Math.sin(g) * Math.sin(th)), R);
-        for (let j = 0; j < 40; j++) ink.add(P((j / 40) * TAU), P(((j + 1) / 40) * TAU), INK, f, i ? 1.2 : 2);
+        for (let j = 0; j < 40; j++) ink.add(P((j / 40) * TAU), P(((j + 1) / 40) * TAU), c, f, i ? 1.2 : 2);
       }
-      ink.add(mul(u, R * 0.82), mul(u, R * 1.08), WARN, 1 - pa, 2);
+      ink.add(mul(u, R * 0.82), mul(u, R * 1.08), c, 1 - pa, 2);
     }
     const face = (u) => {
       let a = cross3(u, eye);
@@ -3271,7 +3273,7 @@ btn.onclick = async () => {
     });
     document.body.classList.add('xr');
     flown = false;
-    tell('Run ' + w.job.run + '. Find the box', 'It only answers a ping. X pings', 8);
+    tell('Run ' + w.job.run + '. Find the box', 'Follow the green calls', 8);
     await ren.xr.setSession(s);
   } catch (e) {
     note.hidden = false;
