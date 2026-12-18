@@ -9,6 +9,7 @@ It is a prototype, built to find out what makes the idea frightening and fun bef
 ## Contents
 
 - [How to play](#how-to-play)
+- [First person](#first-person)
 - [The rules of the world](#the-rules-of-the-world)
 - [What the hunters know, and every thumb on the scale](#what-the-hunters-know-and-every-thumb-on-the-scale)
 - [Getting started](#getting-started)
@@ -64,6 +65,34 @@ With bare hands, pinch right to fly, left to brake, and both to hold the view. P
 ### Flat screen
 
 Drag from the ship to fly, drag space to turn, scroll or pinch to zoom, `G` to ping, `Space` to brake. `T` fires a test torpedo at you and `F` changes the flight model.
+
+## First person
+
+`/first-person/` is the same game from the pilot's seat: same hunters, physics and mission, built from the same source. Only the view and the controls differ.
+
+| Control | Does |
+|---|---|
+| Right grip or trigger | Hold the stick. Wherever your wrist is when you take hold is the middle. Tilt left or right to turn, pull back to climb, push forward to dive, twist to roll. Let go and the turn stops |
+| Left grip | Hold the speed lever and push it forward or pull it back. It stays where you leave it |
+| Left trigger | Brake. Past half a squeeze it can be heard |
+| B | Cut the engine and drift: tap to switch, or hold. You can still turn |
+| A | Swap the stick between easy (tilt turns, twist rolls) and pilot (tilt rolls, twist turns) |
+| X, Y | Ping, frame rate |
+| Left thumbstick | Map range, 17 to 112 km |
+| Right thumbstick click | Recentre |
+
+**Flight assist** (`src/cockpit.js`). The lever sets the speed you want, along the nose. The ship keeps its real momentum, and the assist pushes away the difference. Up to the click on the lever it never pushes hard enough for anyone to hear, so it is slow. Past the click it pushes harder and louder. The lever turns red whenever your engine can be heard. With the engine cut there is no assist: you go where you were going.
+
+**The view.** The cross is where the nose points. The ring is where you are really heading. The map shows rocks you have seen, hunters you have a clear line to, and the same arcs for pulses and calls as the main game.
+
+**What differs from the main game's rules**
+
+- The assist pushes equally hard in every direction, not just out of the main engine.
+- Turning speed is limited to about 50 degrees a second, and the ship slowly rolls itself level in the easy stick setting.
+- The map shows a hunter in every direction you have a clear line to, including behind you.
+- Nothing slows time.
+
+On a flat screen: drag to steer, scroll or `W` and `S` for speed, `Q` and `E` to roll, `B` to cut the engine, `Space` to brake, `G` to ping.
 
 ## The rules of the world
 
@@ -148,6 +177,7 @@ src/
   sim.js              Physics: ships, rocks, torpedoes, blasts, heat, line of sight, G
   enemy.js            The hunters: what they sense, decide and do
   guns.js             Their point defence guns, and every round in flight
+  cockpit.js          First person flying: stick, lever and flight assist
   mission.js          The box, the drop, and how the runs get harder
   page.html           Page shell that the build fills in
 tools/

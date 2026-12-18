@@ -37,6 +37,9 @@ import {
 import { arrive, hunt, FOE, carries } from './enemy.js';
 import { GUN } from './guns.js';
 import { brief, job, threat, JOB } from './mission.js';
+import { SEAT, pilot, leverFor } from './cockpit.js';
+// Two games are built from this file: the one you hold in your hands, and (FPV) the one you sit inside
+const FPV = __FPV__;
 const TAU = Math.PI * 2,
   V = (a) => new T.Vector3(a[0], a[1], a[2]),
   fib = (n) =>
@@ -62,10 +65,11 @@ ren.xr.setFramebufferScaleFactor(1.4);
 document.body.prepend(ren.domElement);
 const el = ren.domElement;
 const scene = new T.Scene(),
-  cam = new T.PerspectiveCamera(62, 1, 0.02, 60);
+  cam = new T.PerspectiveCamera(62, 1, FPV ? 0.05 : 0.02, FPV ? 2600 : 60);
 scene.add(cam);
-const SHIP = new T.Vector3(0, -0.12, -0.68),
-  RAD = 7.4,
+const SHIP = FPV ? new T.Vector3() : new T.Vector3(0, -0.12, -0.68),
+  RAD = FPV ? 2600 : 7.4,
+  NK = FPV ? '.00003' : '2.2', // how a flash fades with distance in metres
   RING = 0.12,
   EX = 1.6,
   FULL = RING / Math.pow(0.4, 1 / EX); // metres: display centre and size, 4 g ring, 10 g pull
@@ -74,7 +78,7 @@ const pit = new T.Group(),
 scene.add(pit);
 pit.add(tank);
 tank.position.copy(SHIP);
-let zoom = 0.0155;
+let zoom = FPV ? 4 : 0.0155;
 const MYSIZE = HULLS.you.size, // length, width and height in world units: about 200 m long
   FOESIZE = HULLS.hunter.size; // about 2 km long
 tank.scale.setScalar(zoom); // metres per km
@@ -353,7 +357,7 @@ const solid = new T.ShaderMaterial({
     // its searchlight where it lands on rock, shadowed by whatever stands in front
     if(uBeam.w>0.){vec3 q=tp-uBeam.xyz;float m=length(q);q/=m;float a=acos(clamp(dot(q,uBeamD.xyz),-1.,1.))/uBeamD.w;if(a<1.&&m<uBeam.w){float on=1.;for(int i=0;i<8;i++){vec4 o=uOcc[i];vec3 e=o.xyz-uBeam.xyz;float t=dot(e,q);if(o.w>0.&&t>0.&&t<m&&distance(tp,o.xyz)>o.w*1.35&&length(e-q*t)<o.w*.97)on=0.;}
       vec3 l=normalize((modelMatrixF*vec4(uBeam.xyz,1.)).xyz-wp),nn=dot(n,cameraPosition-wp)<0.?-n:n;float g=max(0.,dot(nn,l));c+=on*smoothstep(0.,.12,g)*vec3(1.,.13,.08)*(.28+.5*g+.75*smoothstep(.82,.97,a))*(1.-.5*m/uBeam.w);}}
-    if(uNuke.w>.004){vec3 q=uNuke.xyz-wp;float m=length(q),s=dot(n,uC-wp)<0.&&dot(n,cameraPosition-wp)<0.?-1.:1.;if(dot(n,cameraPosition-wp)<0.)n=-n;c+=vec3(1.,.96,.9)*uNuke.w*max(0.,dot(n,q/m))/(1.+m*m*2.2);}
+    if(uNuke.w>.004){vec3 q=uNuke.xyz-wp;float m=length(q),s=dot(n,uC-wp)<0.&&dot(n,cameraPosition-wp)<0.?-1.:1.;if(dot(n,cameraPosition-wp)<0.)n=-n;c+=vec3(1.,.96,.9)*uNuke.w*max(0.,dot(n,q/m))/(1.+m*m*${NK});}
     gl_FragColor=vec4((c+vec3(.2,.062,.01)*hot)*e+vec3(.016,.013,.03),1.);}`,
 });
 const wire = new T.ShaderMaterial({
@@ -631,7 +635,9 @@ function Lines(n, parent, clipped) {
       uniforms: clipped ? clip : { uC: clip.uC, uR: { value: -1 } },
       vertexShader:
         FADE +
-        'attribute vec3 p,q;attribute vec4 col;attribute float wd;varying vec4 c;varying vec3 wp;void main(){vec4 A=modelMatrix*vec4(p,1.),B=modelMatrix*vec4(q,1.);vec4 w=mix(A,B,position.x);wp=w.xyz;vec3 a=(viewMatrix*A).xyz,b=(viewMatrix*B).xyz,v=mix(a,b,position.x),s=cross(b-a,v);float l=length(s);s=l>1e-7?s/l:vec3(0.,1.,0.);v+=s*position.y*.5*max(wd*.001,-v.z*.0009);c=col;gl_Position=projectionMatrix*vec4(v,1.);}',
+        'attribute vec3 p,q;attribute vec4 col;attribute float wd;varying vec4 c;varying vec3 wp;void main(){vec4 A=modelMatrix*vec4(p,1.),B=modelMatrix*vec4(q,1.);vec4 w=mix(A,B,position.x);wp=w.xyz;vec3 a=(viewMatrix*A).xyz,b=(viewMatrix*B).xyz,v=mix(a,b,position.x),s=cross(b-a,v);float l=length(s);s=l>1e-7?s/l:vec3(0.,1.,0.);v+=s*position.y*.5*' +
+        (FPV ? 'max(wd*.001,-v.z*.0008*wd)' : 'max(wd*.001,-v.z*.0009)') +
+        ';c=col;gl_Position=projectionMatrix*vec4(v,1.);}',
       fragmentShader: FADE + 'varying vec4 c;varying vec3 wp;void main(){gl_FragColor=vec4(c.rgb,c.a*edge(wp));}',
     }),
   );
@@ -796,7 +802,9 @@ const Hull = () => {
         vertexShader:
           'varying vec3 wp,lp;void main(){lp=position;vec4 w=modelMatrix*vec4(position,1.);wp=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
         fragmentShader:
-          'uniform vec4 uNuke;uniform float uA,uS,uL;uniform vec3 uT,uD;varying vec3 wp,lp;void main(){if(uA<.99&&fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5)>uA)discard;vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cameraPosition-wp)<0.)n=-n;vec3 b=vec3(.52,.13,.11);if(lp.x<-3.93)b*=.45;float l=.3+.75*max(0.,dot(n,normalize(vec3(.35,.8,.45))))+.25*max(0.,dot(n,normalize(vec3(-.6,-.2,.5))));vec3 c=b*l*(.3+.3*uL);if(uNuke.w>.004){vec3 q=uNuke.xyz-wp;float d=length(q);c+=vec3(1.,.96,.9)*uNuke.w*max(0.,dot(n,q/d))/(1.+d*d*2.2);}if(uS<6.){float x=dot(lp,uD)/4.*.5+.5,e=uS/.75-x*1.15,ln=fract(x*16.);float L=exp(-abs(e)*16.),tail=e>0.?exp(-uS*2.2):0.;c=mix(c,c*.35,tail*.8);c+=mix(uT,vec3(1.),.55)*L*1.4+uT*tail*(.16+1.05*smoothstep(.5,.7,ln)*(1.-smoothstep(.85,1.,ln)));}gl_FragColor=vec4(c,1.);}',
+          'uniform vec4 uNuke;uniform float uA,uS,uL;uniform vec3 uT,uD;varying vec3 wp,lp;void main(){if(uA<.99&&fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5)>uA)discard;vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cameraPosition-wp)<0.)n=-n;vec3 b=vec3(.52,.13,.11);if(lp.x<-3.93)b*=.45;float l=.3+.75*max(0.,dot(n,normalize(vec3(.35,.8,.45))))+.25*max(0.,dot(n,normalize(vec3(-.6,-.2,.5))));vec3 c=b*l*(.3+.3*uL);if(uNuke.w>.004){vec3 q=uNuke.xyz-wp;float d=length(q);c+=vec3(1.,.96,.9)*uNuke.w*max(0.,dot(n,q/d))/(1.+d*d*' +
+          NK +
+          ');}if(uS<6.){float x=dot(lp,uD)/4.*.5+.5,e=uS/.75-x*1.15,ln=fract(x*16.);float L=exp(-abs(e)*16.),tail=e>0.?exp(-uS*2.2):0.;c=mix(c,c*.35,tail*.8);c+=mix(uT,vec3(1.),.55)*L*1.4+uT*tail*(.16+1.05*smoothstep(.5,.7,ln)*(1.-smoothstep(.85,1.,ln)));}gl_FragColor=vec4(c,1.);}',
       }),
     );
   const l = new T.LineSegments(e, new T.LineBasicMaterial({ color: 0xff7fb4, transparent: true, depthWrite: false }));
@@ -927,7 +935,7 @@ const board = (w, h) => {
 // ---------- floating text
 const heatL = new T.PointLight(0xff5a3c, 0, 2, 1.6),
   msg = board(0.7, 0.16);
-msg.position.set(0, 0.3, -0.8);
+msg.position.set(0, FPV ? 0.24 : 0.3, FPV ? -1.1 : -0.8);
 msg.rotation.x = 0.2;
 pit.add(msg);
 // the pilot's eyes
@@ -1465,6 +1473,7 @@ const carry = () => {
   trailAt = -9;
   tt = [];
   thr = stop = 0;
+  Object.assign(yoke, { lever: 0, cut: false });
   held = plan = null;
   if (scheme) aimAt = [...nose];
   nextRun = 0;
@@ -1501,6 +1510,7 @@ const qi = new T.Quaternion(),
   vt = new T.Vector3();
 // steer: a direction in the seat's frame becomes where the nose should point
 function steer(d) {
+  if (FPV) return;
   vt.copy(d).normalize().applyQuaternion(qi.copy(tank.quaternion).invert());
   aimAt = [vt.x, vt.y, vt.z];
 }
@@ -1533,6 +1543,7 @@ const heading = () => {
   return Math.round(fv.angleTo(FWD) * 57.3);
 };
 function follow(dt, held) {
+  if (FPV) return;
   const moving = !held && !w.over && !(w.out > 0) && thr > 0.02;
   swing += ((moving ? 1 : 0) - swing) * (1 - Math.exp(-dt * (moving ? 2.2 : 7)));
   if (swing < 0.01) return;
@@ -1555,6 +1566,7 @@ function follow(dt, held) {
   tank.quaternion.normalize();
 }
 function turn(q, z) {
+  if (FPV) return;
   tank.quaternion.premultiply(q).normalize();
   zoom = Math.max(0.0035, Math.min(0.06, zoom * z));
 }
@@ -1641,7 +1653,8 @@ function track() {
         return r;
       };
     if (!o.src.hand) {
-      if (hit(4)) o.right ? nextScheme() : dark();
+      if (hit(4)) o.right ? (FPV ? swapStick() : nextScheme()) : dark();
+      if (FPV && o.right) cutButton(hit(5), o.btn[5]);
       if (hit(5) && !o.right) {
         rate = !rate;
         say();
@@ -1661,6 +1674,7 @@ function grab(o, n) {
     carry();
     return;
   }
+  if (FPV) return;
   if (!o.live) return;
   if (n === 'select' && !o.src.hand) return;
   if (o.src.hand) {
@@ -1740,6 +1754,7 @@ function letGo() {
   held = plan = null;
 }
 function controls(dt) {
+  if (FPV) return seat(dt);
   thr = stop = 0;
   const R = hands.find((h) => h.right && h.live),
     squeezed = R && !viewing() && !R.busy && !R.mode && !w.over && R.trig > 0.08;
@@ -1834,6 +1849,10 @@ const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], 
 const rim = fib(900);
 function forecast(T1, dt) {
   const A = [[0, 0, 0]];
+  if (FPV) {
+    for (let u = dt; u < T1; u += dt) A.push(mul(w.s.v, u));
+    return A;
+  }
   let p = [0, 0, 0],
     v = [...w.s.v],
     n = [...nose];
@@ -1939,12 +1958,13 @@ function circle(c, r, col, al = 1, A = [1, 0, 0], B = [0, 0, 1]) {
 function marker(P, fast, al, r0) {
   // the display fades out at its edge, so a far target waits just inside it, in the right direction
   const p0 = sub(P, w.s.p),
-    p = mul(p0, Math.min(1, 4.2 / zoom / (L3(p0) || 1))),
+    p = FPV ? p0 : mul(p0, Math.min(1, 4.2 / zoom / (L3(p0) || 1))),
     f = [p[0], 0, p[2]],
     c = fast ? WARN : GREEN,
     n = 14,
-    r = Math.max(r0, 0.035 / zoom); // never too small to find when zoomed out
+    r = Math.max(r0, FPV ? 0.025 * L3(p0) : 0.035 / zoom); // never too small to find
   globe(p, r, w.job, L3(p0) < r0, al);
+  if (FPV) return;
   circle(f, 0.01 / zoom, DIM, al);
   ink.add(f, p, DIM, al, 1.2);
   for (let i = 0; i < n; i++) ink.add(mul(p, i / n), mul(p, (i + 0.5) / n), c, al, 1.5);
@@ -2116,6 +2136,398 @@ function jets(o, at, [L, W, H], slide, c, al) {
     }
   }
 }
+// ---------- first person: the seat, the stick, the lever, and a small map of everything round you
+const yoke = { pitch: 0, yaw: 0, roll: 0, lever: 0, cut: false, sim: false }, // what the pilot is asking for
+  grips = { stick: null, lever: null };
+let reach = 200, // how far the map shows, in units: 50 km
+  cutAt = 0;
+try {
+  yoke.sim = localStorage.getItem('stick') === 'sim';
+} catch {}
+// a dead spot in the middle, then gentle, then strong
+const bend = (x, dead) => Math.sign(x) * Math.min(1, Math.max(0, (Math.abs(x) - dead) / (1 - dead))) ** 1.6;
+function swapStick() {
+  yoke.sim = !yoke.sim;
+  try {
+    localStorage.setItem('stick', yoke.sim ? 'sim' : 'easy');
+  } catch {}
+  tell(yoke.sim ? 'Pilot stick' : 'Easy stick', yoke.sim ? 'Tilt rolls, twist turns' : 'Tilt turns, twist rolls', 4);
+  buzz(0.5, 60);
+}
+function setCut(on) {
+  if (yoke.cut === on) return;
+  yoke.cut = on;
+  buzz(on ? 0.6 : 0.4, on ? 90 : 45);
+  if (au) tone(on ? 220 : 330, 0.18, 0.2, au.vol, 'sine', on ? 110 : 440);
+}
+// tap to switch, or hold for as long as you want to drift
+function cutButton(pressed, down) {
+  if (pressed) {
+    cutAt = clock;
+    setCut(!yoke.cut);
+  } else if (!down && cutAt) {
+    if (clock - cutAt > 0.5) setCut(false);
+    cutAt = 0;
+  }
+}
+function setLever(x) {
+  const c = SEAT.click,
+    was = yoke.lever;
+  x = Math.max(0, Math.min(1, x));
+  yoke.lever = x;
+  if ((was <= c && x > c) || (was > c && x <= c)) {
+    buzz(
+      0.9,
+      35,
+      hands.find((h) => !h.right && h.src),
+    );
+    if (au) puff(1900, 0.03, 0.5, 'bandpass', 3);
+  } else if ((was > 0 && x === 0) || (was < 1 && x === 1))
+    buzz(
+      0.5,
+      30,
+      hands.find((h) => !h.right && h.src),
+    );
+}
+function seat() {
+  stop = thr = 0;
+  let steering = false;
+  for (const o of hands) {
+    if (!o.live || w.over) continue;
+    const hand = !!o.src.hand,
+      ax = o.src.gamepad?.axes || [],
+      on = hand ? o.held > 0 : o.squeeze > 0.5 || (o.right && o.trig > 0.5);
+    if (o.busy) continue;
+    if (o.right) {
+      if (!on) continue;
+      steering = true;
+      // wherever your wrist is when you take hold is the middle
+      if (!grips.stick) {
+        grips.stick = { q: o.q.clone() };
+        buzz(0.35, 25, o);
+      }
+      const d = o.q.clone().multiply(grips.stick.q.clone().invert());
+      if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w);
+      const a = 2 * Math.acos(Math.min(1, d.w)),
+        z = a > 1e-4 ? a / Math.sin(a / 2) / 0.56 : 0, // right over at 32 degrees
+        tilt = bend(-d.z * z, 0.12),
+        twist = bend(-d.y * z, 0.16);
+      yoke.pitch = bend(d.x * z, 0.12);
+      yoke.yaw = yoke.sim ? twist : tilt;
+      yoke.roll = yoke.sim ? tilt : twist;
+    } else {
+      if (!on) grips.lever = null;
+      else {
+        if (!grips.lever) {
+          grips.lever = { z: o.p.z, at: yoke.lever };
+          buzz(0.35, 25, o);
+        }
+        const g = grips.lever,
+          c = SEAT.click;
+        let x = g.at + (g.z - o.p.z) / 0.24;
+        // the click holds the lever for the first centimetre or so past it
+        if (g.at <= c && x > c) x = Math.max(c, x - 0.06);
+        if (g.at > c && x < c) x = Math.min(c, x + 0.06);
+        setLever(x);
+      }
+      if (!hand) {
+        if (o.trig > QUIET && stop <= QUIET && !grips.hard) buzz(0.5, 35, o);
+        grips.hard = o.trig > QUIET;
+        stop = o.trig < 0.04 ? 0 : o.trig;
+      }
+      const y = ax[3] || 0;
+      if (Math.abs(y) > 0.3) reach = Math.max(70, Math.min(450, reach * Math.exp(y * 0.025)));
+    }
+  }
+  if (!steering) {
+    grips.stick = null;
+    yoke.pitch = yoke.yaw = yoke.roll = 0;
+  }
+}
+function flatKeys(k, down) {
+  if (k === 'b' && down) setCut(!yoke.cut);
+  else if (k === 'w' && down) setLever(yoke.lever + 0.05);
+  else if (k === 's' && down) setLever(yoke.lever - 0.05);
+  else if (k === 'q') yoke.roll = down ? -0.8 : 0;
+  else if (k === 'e') yoke.roll = down ? 0.8 : 0;
+  else return false;
+  return true;
+}
+// turn the world so that the nose is always straight ahead of the seat
+const basis = new T.Matrix4();
+function facing() {
+  const n = w.s.nose ?? nose,
+    u = w.s.up ?? [0, 1, 0];
+  basis.makeBasis(V(cross3(n, u)), V(u), V(mul(n, -1)));
+  tank.quaternion.setFromRotationMatrix(basis).invert();
+}
+const map = FPV && {
+    g: new T.Group(),
+    at: new T.Vector3(0, -0.36, -0.62),
+    size: 0.19, // radius in metres
+  },
+  seatInk = FPV && Lines(500, pit, false);
+if (FPV) {
+  pit.add(map.g);
+  map.g.position.copy(map.at);
+  map.ink = Lines(2400, map.g, false);
+  map.rocks = new T.InstancedMesh(
+    new T.IcosahedronGeometry(1, 1),
+    new T.ShaderMaterial({
+      vertexShader:
+        'varying vec3 p;void main(){vec4 w=modelMatrix*instanceMatrix*vec4(position,1.);p=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
+      fragmentShader:
+        'varying vec3 p;void main(){vec3 n=normalize(cross(dFdx(p),dFdy(p))),e=normalize(cameraPosition-p);float f=abs(dot(n,e));gl_FragColor=vec4(vec3(.1,.104,.115)*(.5+.6*max(0.,n.y))+vec3(.42,.44,.48)*pow(1.-f,2.5),1.);}',
+    }),
+    1100,
+  );
+  map.rocks.frustumCulled = false;
+  map.g.add(map.rocks);
+  // a dark bowl behind it, so the world outside does not show through
+  const bowl = new T.Mesh(
+    new T.SphereGeometry(map.size * 1.02, 40, 24),
+    new T.MeshBasicMaterial({ color: 0x05040b, side: T.BackSide }),
+  );
+  bowl.position.copy(map.at);
+  pit.add(bowl);
+  for (const [t, y, c] of [
+    ['quiet', 0.028, '#ff9a2e'],
+    ['loud', 0.115, '#ff4a34'],
+  ]) {
+    const b = board(0.1, 0.03);
+    b.userData.set([[t, 34, c]]);
+    b.position.set(-0.41, -0.45 + y, -0.6);
+    b.rotation.set(-0.35, 0.35, 0);
+    pit.add(b);
+  }
+}
+const rockAt = new T.Matrix4();
+// what is inside: the frame, the lever, the stick, where you point and where you are really going, and the map
+function inside(air, HC) {
+  const I = seatInk,
+    s = w.s,
+    seen = (v) => vt.fromArray(v).applyQuaternion(tank.quaternion).toArray(),
+    v = L3(s.v);
+  I.start();
+  // a few lines of frame that never move. They give your eyes something to hold on to, and redden as the hull goes
+  const F = [
+    [-0.5, 0.46, -0.95],
+    [0.5, 0.46, -0.95],
+    [0.86, -0.08, -0.85],
+    [0.52, -0.56, -0.72],
+    [-0.52, -0.56, -0.72],
+    [-0.86, -0.08, -0.85],
+  ];
+  F.forEach((a, i) => I.add(a, F[(i + 1) % 6], HC, 0.5, 1.6));
+  for (const [i, b] of [
+    [0, [-0.45, 0.7, 0.3]],
+    [1, [0.45, 0.7, 0.3]],
+    [2, [1, -0.08, 0.4]],
+    [5, [-1, -0.08, 0.4]],
+  ])
+    I.add(F[i], b, HC, 0.35, 1.6);
+  // the lever: how fast you want to go on the left, how fast you are going on the right. Red while anyone could hear you
+  const heard = s.sig > FOE.hush,
+    base = [-0.34, -0.45, -0.6],
+    H = 0.16,
+    y = (l) => [base[0], base[1] + H * l, base[2]],
+    side = (p, d) => [p[0] + d, p[1], p[2]];
+  I.add(y(0), y(SEAT.click), heard ? RED : INK, 0.9, 2);
+  I.add(y(SEAT.click), y(1), RED, heard ? 1 : 0.45, 2);
+  for (const [l, d] of [
+    [0, 0.012],
+    [SEAT.click, 0.022],
+    [1, 0.012],
+  ])
+    I.add(side(y(l), -d), side(y(l), d), l > SEAT.click ? RED : INK, 0.9, 2);
+  {
+    const l = y(yoke.lever),
+      c = yoke.cut ? DIM : yoke.lever > SEAT.click ? RED : WARN,
+      a = [l[0] - 0.03, l[1] + 0.009, l[2]],
+      b = [l[0] - 0.03, l[1] - 0.009, l[2]],
+      q = y(leverFor(v));
+    I.add(a, side(l, -0.004), c, 1, 3);
+    I.add(b, side(l, -0.004), c, 1, 3);
+    I.add(a, b, c, 1, 3);
+    I.add(side(q, 0.006), side(q, 0.03), WARN, 1, 4);
+  }
+  // the stick
+  {
+    const c = [0.34, -0.38, -0.6],
+      z = 0.042,
+      on = !!grips.stick || !!mouse,
+      al = on ? 1 : 0.4;
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * TAU,
+        b = ((i + 1) / 24) * TAU;
+      I.add(
+        [c[0] + Math.cos(a) * z, c[1] + Math.sin(a) * z, c[2]],
+        [c[0] + Math.cos(b) * z, c[1] + Math.sin(b) * z, c[2]],
+        INK,
+        0.6 * al,
+        1.4,
+      );
+    }
+    const x = yoke.sim ? yoke.roll : yoke.yaw,
+      p = [c[0] + x * z, c[1] - yoke.pitch * z, c[2]],
+      t = -(yoke.sim ? yoke.yaw : yoke.roll) * 0.9,
+      q = [Math.cos(t) * 0.014, Math.sin(t) * 0.014];
+    I.add(c, p, INK, al, 1.6);
+    I.add([p[0] - q[0], p[1] - q[1], p[2]], [p[0] + q[0], p[1] + q[1], p[2]], WARN, al, 3.4);
+  }
+  if (!w.over) {
+    // a small gap-cross where the nose points, and a ring with ears where you are really heading
+    const far = 4;
+    for (const [x, q] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ])
+      I.add([x * 0.012 * far, q * 0.012 * far, -far], [x * 0.034 * far, q * 0.034 * far, -far], WARN, 1, 2.4);
+    if (v > 0.25) {
+      const d = seen(mul(s.v, 1 / v)),
+        warn = danger && (clock * 6) % 1 < 0.6,
+        c = warn ? RED : yoke.cut ? PALE : WARN,
+        A = unit3(cross3(d, Math.abs(d[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0])),
+        B = cross3(A, d),
+        at = (x, q) => mul(mad(mad(d, A, x), B, q), far),
+        z = 0.017;
+      for (let i = 0; i < 20; i++) {
+        if (yoke.cut && i % 4 > 1) continue;
+        const a = (i / 20) * TAU,
+          b = ((i + 1) / 20) * TAU;
+        I.add(at(Math.cos(a) * z, Math.sin(a) * z), at(Math.cos(b) * z, Math.sin(b) * z), c, 1, 2.2);
+      }
+      I.add(at(z, 0), at(z * 2.1, 0), c, 1, 2.2);
+      I.add(at(-z, 0), at(-z * 2.1, 0), c, 1, 2.2);
+      I.add(at(0, z), at(0, z * 1.8), c, 1, 2.2);
+    }
+  }
+  I.end();
+  chart(air);
+}
+// the map: you in the middle, nose forward, everything in its true direction
+function chart(air) {
+  const M = map.ink,
+    s = w.s,
+    R = reach,
+    K1 = map.size / R,
+    px = 1 / K1, // one metre, in map units
+    n = s.nose,
+    up = s.up ?? [0, 1, 0],
+    rt = cross3(n, up),
+    rel = (p) => sub(p, s.p);
+  map.g.scale.setScalar(K1);
+  map.g.quaternion.copy(tank.quaternion);
+  M.start();
+  const ring = (c, r, A, B, col, al, wd = 1.2, seg = 40) => {
+    for (let i = 0; i < seg; i++) {
+      const a = (i / seg) * TAU,
+        b = ((i + 1) / seg) * TAU;
+      M.add(
+        mad(mad(c, A, Math.cos(a) * r), B, Math.sin(a) * r),
+        mad(mad(c, A, Math.cos(b) * r), B, Math.sin(b) * r),
+        col,
+        al,
+        wd,
+      );
+    }
+  };
+  ring([0, 0, 0], R, rt, n, DIM, 0.8);
+  ring([0, 0, 0], R / 2, rt, n, DIM, 0.35);
+  ring([0, 0, 0], R, up, n, DIM, 0.22);
+  ring([0, 0, 0], R, up, rt, DIM, 0.22);
+  // rocks you have seen
+  let i = 0;
+  for (const k of w.rocks) {
+    if (!k.n || !k.s || i >= 1100) continue;
+    const p = rel(k.p),
+      D = L3(p);
+    if (D > R || k.r < R * 0.006) continue;
+    const z = k.r * Math.min(1, (R - D) / (R * 0.06));
+    rockAt.makeScale(z, z, z).setPosition(p[0], p[1], p[2]);
+    map.rocks.setMatrixAt(i++, rockAt);
+  }
+  map.rocks.count = i;
+  map.rocks.instanceMatrix.needsUpdate = true;
+  if (!w.over) {
+    // you
+    const z = 0.011 * px,
+      tip = mul(n, z * 1.3),
+      l = mad(mul(n, -z), rt, -z * 0.7),
+      r = mad(mul(n, -z), rt, z * 0.7);
+    M.add(tip, l, WARN, 1, 2.4);
+    M.add(tip, r, WARN, 1, 2.4);
+    M.add(l, r, WARN, 1, 2.4);
+    // where you will be over the next few seconds if nothing changes
+    for (let t = 0; t < 10; t++) M.add(mul(s.v, t * 2.4), mul(s.v, t * 2.4 + 1.4), danger ? RED : INK, 1 - t / 11, 2);
+    // something with a place: its spot, and its height over your level
+    const put = (P, c, z, al = 1, wd = 2.4) => {
+      const D = L3(P),
+        out = D > R,
+        p = out ? mul(P, R / D) : P,
+        e = z * px * (out ? 0.7 : 1),
+        q = [mad(p, rt, e), mad(p, up, e), mad(p, rt, -e), mad(p, up, -e)];
+      for (let j = 0; j < 4; j++) M.add(q[j], q[(j + 1) % 4], c, al, wd);
+      if (!out) M.add(p, mad(p, up, -dot3(p, up)), c, 0.4 * al, 1.2);
+      return p;
+    };
+    const inside = (a, u, m) => {
+      // the part of a ray that crosses the map
+      const b = dot3(a, u),
+        c = dot3(a, a) - R * R,
+        q = b * b - c;
+      if (q <= 0) return null;
+      const t0 = Math.max(0, -b - Math.sqrt(q)),
+        t1 = Math.min(m, -b + Math.sqrt(q));
+      return t1 > t0 ? [mad(a, u, t0), mad(a, u, t1)] : null;
+    };
+    for (const e of w.foes || []) {
+      const P = rel(e.p),
+        D = L3(P);
+      // a hunter is on the map only while you could see it out of the window
+      if (e.open && D < RANGE) {
+        const p = put(P, RED, 0.008, 1, 3);
+        if (D <= R) M.add(p, mad(p, e.nose, 0.02 * px), RED, 1, 2.4);
+      }
+      if (e.light) {
+        const A = unit3(cross3(e.look, Math.abs(e.look[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0])),
+          B = cross3(e.look, A),
+          t = Math.tan(FOE.half);
+        for (let j = 0; j < (e.lock ? 1 : 6); j++) {
+          const a = (j / 6) * TAU,
+            u = e.lock ? mul(P, -1 / (D || 1)) : unit3(mad(mad(e.look, A, Math.cos(a) * t), B, Math.sin(a) * t)),
+            x = inside(P, u, e.lock ? D : FOE.sight);
+          if (x) M.add(x[0], x[1], RED, e.lock ? 1 : 0.5, e.lock ? 2.6 : 1.2);
+        }
+      }
+    }
+    for (const q of air) if (q.mark) put(rel(q.mark), RED, 0.005, (clock * 8) % 1 < 0.6 ? 1 : 0.3, 4);
+    const j = w.job;
+    if (j?.state === 'carry') {
+      const p = put(rel(j.drop.p), GREEN, 0.009);
+      M.add([0, 0, 0], p, GREEN, 0.4, 1.2);
+    } else if (j?.state === 'find' && L3(rel(j.box.p)) < JOB.show) put(rel(j.box.p), GREEN, 0.007);
+    arcs(M, R);
+  }
+  M.end();
+}
+function arcs(L, R) {
+  for (const { u, t, c = RED } of marks) {
+    const pa = (clock - t) / 1.8,
+      a = unit3(cross3(u, Math.abs(u[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0])),
+      b = cross3(a, u);
+    for (let i = 0; i < 4; i++) {
+      const th = 0.05 + 0.5 * (1 - (1 - pa) ** 2) - i * 0.11;
+      if (th < 0.04) continue;
+      const f = (1 - pa) * (1 - i * 0.2),
+        P = (g) => mul(mad(mad(mul(u, Math.cos(th)), a, Math.cos(g) * Math.sin(th)), b, Math.sin(g) * Math.sin(th)), R);
+      for (let j = 0; j < 40; j++) L.add(P((j / 40) * TAU), P(((j + 1) / 40) * TAU), c, f, i ? 1.2 : 2);
+    }
+    L.add(mul(u, R * 0.82), mul(u, R * 1.08), c, 1 - pa, 2);
+  }
+}
 function draw() {
   const { s, t } = w,
     live = t.state === 'live' && !w.over,
@@ -2129,7 +2541,7 @@ function draw() {
   const v = L3(s.v),
     acc = L3(s.a),
     burning = acc > 0.0001,
-    R = RING * k;
+    R = (FPV ? 3 : RING) * k;
   tank.scale.setScalar(zoom);
   pit.updateMatrixWorld(true);
   tank.getWorldPosition(centre);
@@ -2160,7 +2572,7 @@ function draw() {
       ink.add(rel(tr[i - 1]), rel(tr[i]), [0.55 + 0.45 * f, 0.18 + 0.68 * f * f, 0.17 + 0.58 * f * f], 0.9, 1.2);
     }
   }
-  if (!w.over) {
+  if (!w.over && !FPV) {
     // where you are drifting right now. While you burn it shows where you would go if you let go this moment
     flow += Math.min(0.03, (v * 3.6) / 60 / (0.062 / zoom));
     if (v > 0.08) {
@@ -2174,7 +2586,7 @@ function draw() {
       ink.add(mul(nose, a), mul(nose, a + 0.006 * k), burning ? WARN : PALE, 0.75 * f, 1);
     }
   }
-  if (!w.over && plan && plan.len > 0.025) {
+  if (!FPV && !w.over && plan && plan.len > 0.025) {
     // the pull: a thin line with a mark at each quarter of the throttle, and a red one where it starts to shout
     const full = 0.225,
       L = Math.min(plan.len, full) / zoom,
@@ -2283,19 +2695,7 @@ function draw() {
   // proximity sphere
   if (awake) {
     // where its pulse came from: arcs spreading from that spot on the sphere as it hits you
-    for (const { u, t, c = RED } of marks) {
-      const pa = (clock - t) / 1.8,
-        a = unit3(cross3(u, Math.abs(u[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0])),
-        b = cross3(a, u);
-      for (let i = 0; i < 4; i++) {
-        const th = 0.05 + 0.5 * (1 - (1 - pa) ** 2) - i * 0.11;
-        if (th < 0.04) continue;
-        const f = (1 - pa) * (1 - i * 0.2),
-          P = (g) => mul(mad(mad(mul(u, Math.cos(th)), a, Math.cos(g) * Math.sin(th)), b, Math.sin(g) * Math.sin(th)), R);
-        for (let j = 0; j < 40; j++) ink.add(P((j / 40) * TAU), P(((j + 1) / 40) * TAU), c, f, i ? 1.2 : 2);
-      }
-      ink.add(mul(u, R * 0.82), mul(u, R * 1.08), c, 1 - pa, 2);
-    }
+    arcs(ink, R);
     const face = (u) => {
       let a = cross3(u, eye);
       const l = L3(a);
@@ -2322,7 +2722,7 @@ function draw() {
       if (!old) dust.add(mul(u, R), RED, al, 6);
     }
   }
-  if (!w.over && !(w.out > 0) && scheme !== 2) {
+  if (!FPV && !w.over && !(w.out > 0) && scheme !== 2) {
     const c = mul(aimAt, 0.62 * k),
       e2 = [aimAt[1] * eye[2] - aimAt[2] * eye[1], aimAt[2] * eye[0] - aimAt[0] * eye[2], aimAt[0] * eye[1] - aimAt[1] * eye[0]],
       l2 = L3(e2),
@@ -2372,7 +2772,7 @@ function draw() {
   {
     const n = w.over ? 0 : Math.min(1, (acc / K.sa) * 1.15) ** 0.6;
     glowing += (n - glowing) * (n > glowing ? 0.3 : 0.07);
-    bloom.visible = glowing > 0.02;
+    bloom.visible = !FPV && glowing > 0.02;
     if (bloom.visible) {
       const size = (0.012 + 0.07 * glowing) * Math.max(0.5, zoom / 0.0155) * (0.95 + 0.1 * Math.random());
       bloom.position
@@ -2384,9 +2784,13 @@ function draw() {
       bloom.material.opacity = Math.min(1, 0.25 + glowing);
     }
   }
-  if (!w.over) jets({ ...s, nose }, [0, 0, 0], MYSIZE, null, PALE, 0.8);
+  if (FPV) {
+    me.m.visible = false;
+    inside(air, HC);
+  }
+  if (!FPV && !w.over) jets({ ...s, nose }, [0, 0, 0], MYSIZE, null, PALE, 0.8);
   // braking: two short jets off the front corners
-  if (!w.over && stop)
+  if (!FPV && !w.over && stop)
     for (const m of [0.5, -0.5]) {
       const c = mad(mul(nose, MYSIZE[0] / 2), A, m * MYSIZE[1]);
       ink.add(
@@ -2927,6 +3331,14 @@ function pulse(e) {
     }
   if (hit) buzz(0.35, 90);
 }
+// the sounds were mixed for a world a few metres across, so they are placed as if it still were
+const ear = (v) =>
+  FPV
+    ? v
+        .sub(pit.position)
+        .multiplyScalar(0.0155 / zoom)
+        .add(pit.position)
+    : v;
 function hear() {
   if (!au || au.c.state !== 'running') return;
   const c = au.c,
@@ -2968,7 +3380,7 @@ function hear() {
     set(b.wg.gain, on ? 0.16 * turn * (0.3 + 0.7 * near) : 0, 0.05);
     set(b.whine.frequency, 140 + 900 * turn * turn, 0.05);
     if (on) {
-      const h = tank.localToWorld(V(sub(e.p, w.s.p)));
+      const h = ear(tank.localToWorld(V(sub(e.p, w.s.p))));
       if (b.pan.positionX) {
         b.pan.positionX.value = h.x;
         b.pan.positionY.value = h.y;
@@ -2989,7 +3401,7 @@ function hear() {
     set(z.m.frequency, 11 + 17 * n, 0.08);
     for (const [i, o] of z.o.entries()) set(o.frequency, [54, 54.8, 108.7][i] * (1 + 0.55 * n), 0.08);
     if (on) {
-      const h = tank.localToWorld(V(sub(e.p, w.s.p)));
+      const h = ear(tank.localToWorld(V(sub(e.p, w.s.p))));
       if (z.pan.positionX) {
         z.pan.positionX.value = h.x;
         z.pan.positionY.value = h.y;
@@ -3021,7 +3433,7 @@ function hear() {
     whoop();
   }
   if (w.t.state === 'live' && !w.over && !w.blind && !w.t.dumb) {
-    const h = pit.localToWorld(heat.position.clone());
+    const h = ear(pit.localToWorld(heat.position.clone()));
     if (au.pan.positionX) {
       au.pan.positionX.value = h.x;
       au.pan.positionY.value = h.y;
@@ -3065,13 +3477,13 @@ function frame(now) {
     dt * Math.max(pace, 0.5),
     viewing() || clock - looking < 0.35 || (xr && scheme > 0) || (mouse && !mouse.burn) || fingers.size > 1,
   );
-  if (!xr) thr = mouse?.burn ? mouse.thr : keyThr;
+  if (!xr && !FPV) thr = mouse?.burn ? mouse.thr : keyThr;
   if (nextRun && clock > nextRun && !w.over) {
     nextRun = 0;
     assign(w.job.run + 1);
   }
   const busy = false,
-    look = viewing() || (mouse && !mouse.burn) || fingers.size > 1;
+    look = !FPV && (viewing() || (mouse && !mouse.burn) || fingers.size > 1);
   pace += ((!run || w.over ? 1 : busy ? 0.05 : look ? 0.35 : 1) - pace) * (1 - Math.exp(-dt * (busy || look ? 14 : 5)));
   sclock += dt * pace;
   if (run) {
@@ -3084,7 +3496,8 @@ function frame(now) {
         s.nose = nose;
         w.jet = w.out > 0 ? 0 : stop;
         // off the trigger it drifts as it was pointing, so you can look around without turning the ship
-        helm(s, h, thr > 0.02 || scheme === 3 ? aimAt : null, thr, stop, mix, w.strain * 0.35, false);
+        if (FPV) pilot(s, h, { ...yoke, stop });
+        else helm(s, h, thr > 0.02 || scheme === 3 ? aimAt : null, thr, stop, mix, w.strain * 0.35, false);
         nose = s.nose;
       }
       const was = w.faints;
@@ -3107,6 +3520,7 @@ function frame(now) {
         }
     }
   }
+  if (FPV) facing();
   if (clock - rumble > 0.1 && run && !w.over) {
     rumble = clock;
     const g = L3(w.s.a) / G / GAIN;
@@ -3117,7 +3531,7 @@ function frame(now) {
         hands.find((h) => h.right && h.src),
       );
   }
-  if (thr > 0.05 && !toast && !w.over && !flown) {
+  if (!FPV && thr > 0.05 && !toast && !w.over && !flown) {
     flown = true;
     toast = clock + 3;
   }
@@ -3149,6 +3563,7 @@ addEventListener('visibilitychange', () => {
 addEventListener('keydown', (e) => {
   sound();
   const k = e.key.toLowerCase();
+  if (FPV && flatKeys(k, true)) return;
   if (k === 't') torpedo();
   else if (k === 'f') mode();
   else if (k === 'g') dark();
@@ -3157,6 +3572,7 @@ addEventListener('keydown', (e) => {
   e.preventDefault();
 });
 addEventListener('keyup', (e) => {
+  if (FPV) flatKeys(e.key.toLowerCase(), false);
   if (e.key === ' ') stop = 0;
 });
 const fingers = new Map();
@@ -3186,6 +3602,10 @@ el.addEventListener('pointerdown', (e) => {
     carry();
     return;
   }
+  if (FPV) {
+    mouse = { x: e.clientX, y: e.clientY };
+    return;
+  }
   const c = shipPx(),
     near = (x, y) => Math.hypot(e.clientX - x, e.clientY - y) < 56;
   mouse = { x: e.clientX, y: e.clientY, c, burn: near(...c), thr: 0 };
@@ -3200,6 +3620,11 @@ el.addEventListener('pointermove', (e) => {
     return;
   }
   if (!mouse) return;
+  if (FPV) {
+    yoke.yaw = bend((e.clientX - mouse.x) / 220, 0.05);
+    yoke.pitch = bend((e.clientY - mouse.y) / 220, 0.05);
+    return;
+  }
   const dx = e.clientX - mouse.x,
     dy = e.clientY - mouse.y;
   if (mouse.burn) {
@@ -3224,6 +3649,7 @@ el.addEventListener('pointermove', (e) => {
 const up = (e) => {
   fingers.delete(e.pointerId);
   mouse = null;
+  yoke.yaw = yoke.pitch = 0;
 };
 el.addEventListener('pointerup', up);
 el.addEventListener('pointercancel', up);
@@ -3231,6 +3657,7 @@ el.addEventListener(
   'wheel',
   (e) => {
     e.preventDefault();
+    if (FPV) setLever(yoke.lever - e.deltaY * 0.0006);
     turn(new T.Quaternion(), Math.exp(-Math.max(-80, Math.min(80, e.deltaY)) * 0.003));
   },
   { passive: false },
@@ -3244,6 +3671,11 @@ function size() {
   cam.fov = 62;
   cam.position.set(0, 0.1, Math.max(0.25, 0.64 / (Math.tan((31 * Math.PI) / 180) * Math.min(1, a)) - 0.68));
   cam.lookAt(0, -0.16, -0.68);
+  if (FPV) {
+    cam.fov = 80;
+    cam.position.set(0, 0, 0);
+    cam.lookAt(0, -0.14, -1);
+  }
   cam.updateProjectionMatrix();
 }
 addEventListener('resize', size);
@@ -3273,7 +3705,8 @@ btn.onclick = async () => {
     });
     document.body.classList.add('xr');
     flown = false;
-    tell('Run ' + w.job.run + '. Find the box', 'Follow the green calls', 8);
+    if (FPV) tell('Run ' + w.job.run + '. Follow the green calls', 'Grip right to steer, grip left for speed', 12);
+    else tell('Run ' + w.job.run + '. Find the box', 'Follow the green calls', 8);
     await ren.xr.setSession(s);
   } catch (e) {
     note.hidden = false;
@@ -3298,7 +3731,10 @@ async function begin() {
   vt.set(0.3, 0.1, -1);
   steer(vt);
   nose = [...aimAt];
-  say('Drag from the ship to fly', 'Drag space to turn, pinch or scroll to zoom');
+  if (FPV) {
+    nose = unit3([0.3, 0.1, -1]);
+    say('Drag to steer, scroll for speed', 'Space brakes, B cuts the engine');
+  } else say('Drag from the ship to fly', 'Drag space to turn, pinch or scroll to zoom');
   ren.setAnimationLoop(frame);
 }
 begin();
@@ -3392,4 +3828,7 @@ if (location.hash === '#test')
     arrive,
     clear,
     FOE,
+    get yoke() {
+      return yoke;
+    },
   };

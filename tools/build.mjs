@@ -1,24 +1,33 @@
-// Bundles src/ into one self-contained index.html at the repo root, which is what GitHub Pages serves.
+// Bundles src/ into self-contained pages, which is what GitHub Pages serves:
+//   index.html               the game you hold in your hands
+//   first-person/index.html  the same game from the pilot's seat
 import { build } from 'esbuild';
 import fs from 'node:fs';
 
-const result = await build({
-  entryPoints: ['src/main.js'],
-  bundle: true,
-  minify: true,
-  write: false,
-  format: 'iife',
-  target: 'es2021',
-  legalComments: 'none',
-});
-const js = result.outputFiles[0].text.replace(/<\/script/g, '<\\/script');
 const font = fs
   .readFileSync('node_modules/@fontsource/share-tech-mono/files/share-tech-mono-latin-400-normal.woff2')
   .toString('base64');
-const page = fs
-  .readFileSync('src/page.html', 'utf8')
-  .replace('__FONT__', () => font)
-  .replace('__JS__', () => js);
-
-fs.writeFileSync('index.html', page);
-console.log(`index.html  ${Math.round(page.length / 1024)} KB`);
+for (const [out, first] of [
+  ['index.html', false],
+  ['first-person/index.html', true],
+]) {
+  const result = await build({
+    entryPoints: ['src/main.js'],
+    bundle: true,
+    minify: true,
+    write: false,
+    format: 'iife',
+    target: 'es2021',
+    legalComments: 'none',
+    define: { __FPV__: String(first) },
+  });
+  const js = result.outputFiles[0].text.replace(/<\/script/g, '<\\/script');
+  let page = fs
+    .readFileSync('src/page.html', 'utf8')
+    .replace('__FONT__', () => font)
+    .replace('__JS__', () => js);
+  if (first) page = page.replace('<title>Torpedo evasion VR</title>', '<title>Torpedo evasion VR: first person</title>');
+  if (first) fs.mkdirSync('first-person', { recursive: true });
+  fs.writeFileSync(out, page);
+  console.log(`${out}  ${Math.round(page.length / 1024)} KB`);
+}

@@ -64,7 +64,7 @@ class Headset:
 
 
 @contextlib.contextmanager
-def headset():
+def headset(path='index.html'):
     handler = functools.partial(Quiet, directory=str(ROOT))
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -75,7 +75,7 @@ def headset():
         page.add_init_script('{let s=4321;Math.random=()=>(s=(s*16807)%2147483647)/2147483647}')
         page.add_init_script(iwer + ';window.XD=new IWER.XRDevice(IWER.metaQuest3);XD.installRuntime({forceInstall:true});XD.stereoEnabled=true;')
         h = Headset(page)
-        page.goto(f'http://127.0.0.1:{server.server_address[1]}/index.html#test')
+        page.goto(f'http://127.0.0.1:{server.server_address[1]}/{path}#test')
         page.wait_for_timeout(1500)
         h.hand('right', 0.3, -0.35, -0.35)
         h.hand('left', -0.3, -0.35, -0.35)
