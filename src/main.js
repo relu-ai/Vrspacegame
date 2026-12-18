@@ -1295,7 +1295,10 @@ function assign(n) {
     fixed = new URLSearchParams(location.search).get('hunters');
   w.want = Math.max(0, Math.min(6, fixed === null ? h.hunters : +fixed || 0));
   w.salvo = h.salvo;
-  if ((w.foes?.length ?? 0) < w.want) w.foeAt = w.time + (w.foes?.length ? 20 : h.quiet);
+  // the last lot are gone, and the new ones are already on patrol round the new box
+  w.foes = [];
+  w.foe = w.spot = null;
+  w.foeAt = w.time + 3;
   tell('Run ' + n + '. Find the box', 'It only answers a ping', 7);
 }
 function event(x) {
@@ -1391,7 +1394,14 @@ function event(x) {
     if (au) puff(3400, 0.25, 0.35, 'bandpass', 6);
     return;
   }
-  if (x === 'spotted') buzz(0.9, 220);
+  // it has you
+  if (x === 'spotted') {
+    buzz(1, 350);
+    if (au) {
+      puff(120, 0.5, 2);
+      tone(64, 0.5, 0.7, au.vol, 'sine', 30);
+    }
+  }
   // caught moving as its pulse went over you
   if (x === 'heard' && au) tone(210, 0.35, 0.35, au.vol, 'square', 95);
   if (x === 'paint') return;

@@ -39,7 +39,6 @@ const FOE = {
   footsteps: false, // true: on patrol it only hears your engine as one of its pulses passes you, so you can move between them
   bold: true, // never hides or goes dark. Set false for the stealthy hunter
   salvo: 2, // torpedoes each hunter may have in the air. The run you are on can lower it to 1
-  gap: 25, // sim seconds between arrivals when there are several
   beat: 21, // sim seconds between its pulses on patrol, give or take a fifth
   wave: 64, // how fast a pulse travels
   window: 1.4, // sim seconds you have to hold still as it passes
@@ -62,21 +61,25 @@ const FOE = {
   scan: 700, // range at which it can shoot, and at which its pulse finds an active ship
   sight: 640, // reach of the searchlight
   half: 0.07, // half-angle of the searchlight, radians
-  sweep: 0.17, // fastest it turns the light while searching, radians per sim second
+  sweep: 0.12, // fastest it turns the light while searching, radians per sim second
   catch: 1.8, // sim seconds the light has to stay on you before it has you. It stops and follows you while it makes up its mind
   hold: 2, // sim seconds it holds its laser on you before firing
   warm: 4, // sim seconds the light takes to come up, and you hear it
-  call: 0.55, // how well your pulse gives you away, close to it
+  call: 0.2, // how well your pulse gives you away, close to it
   patience: 110, // sim seconds it keeps seeking without a sound or a glimpse
   ghosts: 120, // how many places you could be it keeps in mind while it searches
   radio: 700, // hunters this close tell each other what they know, roughly
   tubes: 1e9,
 };
-function arrive(w, D = FOE.start + (w.rnd() - 0.5) * 70) {
-  const r = w.rnd;
+// with no distance given it starts on patrol round the box, unless you are already close to that
+function arrive(w, D) {
+  const r = w.rnd,
+    b = w.job?.box.p,
+    post = D === undefined && b && L3(sub(b, w.s.p)) > 300 ? b : null;
+  D ??= post ? 50 + r() * 70 : FOE.start + (r() - 0.5) * 70;
   let p;
   for (let i = 0; i < 40; i++) {
-    p = mad(w.s.p, any(r), D);
+    p = mad(post ?? w.s.p, any(r), D);
     if (near(w, p, 1).every((k) => L3(sub(k.p, p)) > k.r + 6)) break;
   }
   // it knows nothing yet. It starts by patrolling where it arrives
@@ -95,7 +98,8 @@ function arrive(w, D = FOE.start + (w.rnd() - 0.5) * 70) {
     until: w.time + 8 + r() * 8,
     q: 0,
     bias: r() * 2 - 1,
-    est: { p: mad(p, any(r), 120), v: [0, 0, 0] },
+    est: { p: post ? [...post] : mad(p, any(r), 120), v: [0, 0, 0] },
+    post: !!post, // guarding the box. It stops when it has something to hunt
     seen: -1e9,
     sees: false,
     pinged: -1e9,
@@ -480,9 +484,11 @@ function prowl(w, e, dt, u, R) {
   if (e.state !== 'patrol' && e.state !== 'seek') go(w, e, 'patrol', 1e9);
   if (e.state === 'patrol') {
     e.light = false;
-    if (e.lock || (fresh < 1 && e.fix > FOE.alarm)) {
+    if (e.lock || (fresh < 1 && (e.fix > FOE.alarm || e.roused))) {
+      e.roused = false;
       go(w, e, 'seek', 1e9);
       e.goal = e.home = null;
+      e.post = false;
       e.light = true;
       e.sweep = 0;
       w.ev.push('seek');
@@ -496,7 +502,7 @@ function prowl(w, e, dt, u, R) {
         e.until = w.time + 90;
       }
       if (!e.goal || w.time > e.until || L3(sub(e.goal, e.p)) < 25) {
-        const wide = Math.min(380, 90 + (w.time - Math.max(e.heardAt, e.seen, e.born - 60)) * 0.6);
+        const wide = Math.min(e.post ? 130 : 380, 90 + (w.time - Math.max(e.heardAt, e.seen, e.born - 60)) * 0.6);
         e.goal = mad(from, any(r), wide * (0.4 + 0.6 * r()));
         e.until = w.time + 140;
       }
@@ -771,8 +777,8 @@ function decide(w, e, dt) {
 function hunt(w, dt) {
   const A = (w.foes ??= []);
   if (w.foeAt != null && w.time > w.foeAt) {
-    if (A.length < (w.want ?? 1)) arrive(w);
-    w.foeAt = A.length < (w.want ?? 1) ? w.time + FOE.gap : null;
+    while (A.length < (w.want ?? 1)) arrive(w);
+    w.foeAt = null;
   }
   for (const e of [...A]) hunter(w, e, dt);
   fly(w, dt);
@@ -790,8 +796,11 @@ function hunter(w, e, dt) {
   if (e.cry && w.time > e.cry.at) {
     e.cry = null;
     if (!w.over && !e.lock) {
-      hear(w, e, Math.max(e.fix, FOE.call - 0.25 * Math.min(1, e.R / FOE.ears)));
+      hear(w, e, Math.max(e.fix, FOE.call * (1 - 0.5 * Math.min(1, e.R / FOE.ears))));
       afresh(w, e);
+      e.est.v = [0, 0, 0]; // one ping says nothing about which way you are going
+      for (const g of e.ghosts) g.v = mul(any(w.rnd), 3 * w.rnd());
+      e.roused = true; // however rough, it is enough to go and look
       if (!FOE.bold && e.state !== 'tail') go(w, e, 'stalk', 1e9);
     }
   }
@@ -841,7 +850,7 @@ function hunter(w, e, dt) {
   }
   // shaken off for good
   const quiet = w.time - Math.max(e.seen, e.heardAt, e.born);
-  if ((e.R > FOE.far && quiet > 60) || (quiet > FOE.cold && e.R > 480)) {
+  if (!e.post && ((e.R > FOE.far && quiet > 60) || (quiet > FOE.cold && e.R > 480))) {
     e.gone += dt;
     if (e.gone > 20) {
       w.foes = w.foes.filter((o) => o !== e);

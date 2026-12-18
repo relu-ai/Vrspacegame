@@ -28,11 +28,13 @@ Somewhere out there is a box. Find it, take it aboard, and carry it to the marke
 2. **Take it.** Fly into the sphere round it and stop inside for three seconds while it is winched in. The sphere fills from the bottom up, and turns red if you are moving too fast. Taking it makes no noise anyone else can hear.
 3. **Carry it** to the second sphere and stop inside for three seconds. While a sphere is far off it waits near the edge of your view, in the right direction. With the box aboard your ship is 1.6 times as heavy: slower to speed up, slower to stop and slower to turn.
 
+The hunters start on patrol round the box, within about 30 km of it, and stay there until something gets their attention. Their pulses tell you roughly where to look, so listen before you ping. A ping will draw them off the box and on to you.
+
 Then there is another box, and it gets harder. Die and you start the same run again with a new box.
 
 | Run | Hunters | Torpedoes each may have in the air |
 |---|---|---|
-| 1 | 1, arriving after 30 seconds | 1 |
+| 1 | 1 | 1 |
 | 2 | 1 | 2 |
 | 3 | 2 | 1 |
 | 4 | 2 | 2 |
@@ -73,7 +75,7 @@ Drag from the ship to fly, drag space to turn, scroll or pinch to zoom, `G` to p
 
 - *Your engine*, by how hard you burn and which way. Side on, a quarter of full power carries about 27 km, half about 60, full about 350. Multiply by 1.5 if your exhaust points straight at the hunter, and by 0.6 if you are flying at it. A rock in the way cuts the range by 40%. Drifting is silent.
 - *Braking past half a squeeze.* A full squeeze carries about as far as a half burn, 65 km side on.
-- *Your ping.* It travels at a fixed speed, so a hunter 85 km away hears it about a second and a half later. It gives a rough place, rougher from further off.
+- *Your ping.* It travels at a fixed speed, so a hunter 85 km away hears it about a second and a half later. It gives only a rough direction and distance, rougher from further off, and nothing about which way you are moving. So ping, then be somewhere else.
 - *Hitting a rock.* From about 60 km for a bump to 275 for a crash. Rocks do not muffle it.
 - *Light.* A searchlight that stays on you for half a second has you, however cold and quiet you are.
 - *Being close.* Inside 15 km with a clear view a hunter notices you without the light.
@@ -96,8 +98,8 @@ No hunter reads your position and acts on it, except through the senses above. T
 
 **Helps the hunters**
 
-- A hunter arrives about 85 km from where you really are, in a random direction. It is not told where you are, but it does start in the right part of the field.
-- One that has lost you leaves: after 17 quiet seconds if it is more than 275 km away, or after three quiet minutes if it is more than 120 km away. A new one arrives 17 seconds later, again about 85 km from where you really are.
+- Hunters start 12 to 30 km from the box and patrol round it. They are told where the box is, and nothing about you.
+- One that has lost you leaves: after 17 quiet seconds if it is more than 275 km away, or after three quiet minutes if it is more than 120 km away. A new one arrives 17 seconds later near the place the box was, or about 85 km from you if you are still close to it.
 - When one hears you, the game takes your true place and speed and adds an error. The fainter the sound, the bigger the error. A real listener could not tell your speed so easily.
 - Light on you shows it your exact place and speed. So does a lock.
 - A rock has to hide you for about a third of a second before a lock breaks.
@@ -106,7 +108,8 @@ No hunter reads your position and acts on it, except through the senses above. T
 
 **Helps you**
 
-- You start each life with one free ping, and the box answers it. No hunter is there yet.
+- You start each life with one free ping. The box answers it and the hunters do not hear it.
+- When you deliver, every hunter disappears and new ones start round the next box.
 - Your brakes are far stronger than they should be, and silent up to half a squeeze, so you can get the ship back under control.
 - Time slows to about a third while you hold or turn the view. Hunters slow down too.
 - Your hull repairs itself when nothing has hit you for a few seconds.
@@ -209,7 +212,7 @@ Simple autopilots fly against the real rules, which is how the balance was set. 
 | `npm run sim:search` | How fast does it find you after a ping, and does it ever find a ship that stayed quiet? |
 | `npm run sim:physics` | Do repeated blasts stay stable? |
 
-Some take several minutes. When the balance was last set, the pilots finished run 1 between 29% and 75% of the time, depending on how they flew, and run 3 between 0% and 21%. Sprinting did best in both. They play worse than a person in most ways: they do not listen, learn or plan.
+Some take several minutes. When the balance was last set, over a dozen games each, the careful pilots finished run 1 about one time in six and the sprinter never did. They play worse than a person in most ways: they do not listen, learn or plan.
 
 ## Headset tests
 

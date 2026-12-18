@@ -16,7 +16,6 @@ const JOB = {
 const threat = (run) => ({
   hunters: Math.min(5, 1 + ((run - 1) >> 1)),
   salvo: run % 2 ? 1 : 2,
-  quiet: run === 1 ? 110 : 60, // sim seconds before the first one arrives
 });
 const any = (r) => {
   let v;

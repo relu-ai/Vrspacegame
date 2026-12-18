@@ -52,7 +52,7 @@ for (const run of (process.argv[2] || '1,2,3').split(',').map(Number))
       const T0 = M.threat(run);
       w.want = T0.hunters;
       w.salvo = T0.salvo;
-      w.foeAt = w.time + M.threat(run).quiet;
+      w.foeAt = w.time + 3;
       const t0 = w.time,
         m = {};
       let last = -1e9,
