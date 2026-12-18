@@ -1,4 +1,5 @@
-// The hunter. It flies with your helm and senses with your sensors: it is only ever told a bearing it could really have.
+// The hunter. Everything it knows of you comes from hear() and track(). The rest of the file only reads what they leave behind.
+// The README lists every rule, including the few places where it is told something. Keep that list honest.
 import {
   KM,
   K,
@@ -22,6 +23,7 @@ import {
   dusty,
   dazzled,
 } from './sim.js';
+import { gun, fly, GUN } from './guns.js';
 const unit = (a) => {
     const l = L3(a);
     return l > 1e-6 ? mul(a, 1 / l) : [0, 0, -1];
@@ -36,7 +38,7 @@ const unit = (a) => {
 const FOE = {
   footsteps: false, // true: on patrol it only hears your engine as one of its pulses passes you, so you can move between them
   bold: true, // never hides or goes dark. Set false for the stealthy hunter
-  salvo: 2, // torpedoes each hunter may have in the air
+  salvo: 2, // torpedoes each hunter may have in the air. The run you are on can lower it to 1
   gap: 25, // sim seconds between arrivals when there are several
   beat: 21, // sim seconds between its pulses on patrol, give or take a fifth
   wave: 64, // how fast a pulse travels
@@ -52,14 +54,22 @@ const FOE = {
   gain: 13,
   lose: 90,
   shoot: 0.66,
+  arm: 170, // no torpedoes inside this (42 km): too close to be safe from its own blast. It comes in and uses its guns
+  reload: 20, // sim seconds between torpedoes, give or take
+
   ears: 1000, // hears your pulse this far
-  touch: 40, // this close, with a clear view, it notices you whatever you do
-  scan: 520, // range at which it can shoot, and at which its pulse finds an active ship
-  sight: 420, // reach of the searchlight
+  touch: 60, // this close (15 km), with a clear view, it notices you whatever you do
+  scan: 700, // range at which it can shoot, and at which its pulse finds an active ship
+  sight: 640, // reach of the searchlight
   half: 0.07, // half-angle of the searchlight, radians
-  sweep: 0.3, // fastest it turns the light while searching, radians per sim second
-  hold: 2.2, // sim seconds it holds its laser on you before firing
-  patience: 60, // sim seconds it keeps seeking without a sound or a glimpse
+  sweep: 0.17, // fastest it turns the light while searching, radians per sim second
+  catch: 1.8, // sim seconds the light has to stay on you before it has you. It stops and follows you while it makes up its mind
+  hold: 3, // sim seconds it holds its laser on you before firing
+  warm: 4, // sim seconds the light takes to come up, and you hear it
+  call: 0.55, // how well your pulse gives you away, close to it
+  patience: 110, // sim seconds it keeps seeking without a sound or a glimpse
+  ghosts: 120, // how many places you could be it keeps in mind while it searches
+  radio: 700, // hunters this close tell each other what they know, roughly
   tubes: 1e9,
 };
 function arrive(w, D = FOE.start + (w.rnd() - 0.5) * 70) {
@@ -110,6 +120,8 @@ function arrive(w, D = FOE.start + (w.rnd() - 0.5) * 70) {
     off: 3,
     wide: 1,
     lostAt: -1e9,
+    ghosts: [],
+    wider: 1,
     heardAt: -1e9,
   };
   (w.foes ??= []).push(e);
@@ -131,6 +143,81 @@ function hear(w, e, fix) {
   e.spread = Math.max(0.045, 0.6 * miss);
   e.q = Math.max(e.q, 0.35);
 }
+// ---------- searching. It keeps a crowd of guesses: places you could be, each drifting the way you might be drifting.
+// The light crosses off the ones it can see are empty. What is left is where you must be, mostly behind rocks, so it goes to look there
+function imagine(w, e, n, wide = 1) {
+  const A = (e.ghosts ??= []),
+    d = sub(e.est.p, e.p),
+    R = L3(d) || 1,
+    u = mul(d, 1 / R),
+    miss = Math.min(1, (1 - e.fix) * wide);
+  for (let i = 0; i < n; i++) {
+    const o = flat(any(w.rnd), u),
+      g = {
+        p: mad(
+          mad(mad(e.est.p, o, R * 0.55 * miss * Math.sqrt(w.rnd())), u, R * 0.45 * miss * (w.rnd() * 2 - 1)),
+          any(w.rnd),
+          3 * wide,
+        ),
+        v: mad(e.est.v, any(w.rnd), (0.5 + 2 * miss) * w.rnd()),
+        seen: false,
+      };
+    if (A.length < FOE.ghosts) A.push(g);
+    else A[(e.gi = ((e.gi ?? 0) + 1) % FOE.ghosts)] = g;
+  }
+}
+function ponder(w, e, dt) {
+  const A = (e.ghosts ??= []);
+  const look = (g) => {
+    const D = L3(sub(g.p, e.p));
+    g.seen = D < FOE.sight && clear(w, e.p, g.p) && !dusty(w, e.p, g.p);
+    g.D = D;
+  };
+  for (const g of A) push(g.p, g.v, dt);
+  // a few at a time: can it see that place from here, and would it have noticed you there?
+  for (let i = 0; i < 3 && A.length; i++) {
+    const n = (e.gl = ((e.gl ?? 0) + 1) % A.length),
+      g = A[n];
+    look(g);
+    if (w.rnd() < 0.3) push(g.v, any(w.rnd), 0.35);
+    if (g.seen && g.D < FOE.touch) A.splice(n, 1);
+  }
+  if (e.beamOn)
+    for (let i = A.length - 1; i >= 0; i--) {
+      const d = sub(A[i].p, e.p),
+        D = L3(d) || 1;
+      if (D > FOE.sight || dot3(d, e.look) / D < Math.cos(FOE.half * 0.9)) continue;
+      look(A[i]);
+      if (A[i].seen) A.splice(i, 1);
+    }
+  // looked everywhere it thought of and you are not there: think wider
+  if (A.length < FOE.ghosts * 0.1) {
+    e.wider = (e.wider || 1) * 1.5;
+    e.fix = Math.min(e.fix, 0.5);
+    imagine(w, e, FOE.ghosts, Math.min(3, e.wider));
+  }
+}
+// the direction where the light would cross off the most guesses, without swinging further than it is worth
+function beamAt(w, e) {
+  const A = e.ghosts,
+    C = Math.cos(FOE.half * 1.2);
+  let best = null;
+  for (let i = 0; i < 14 && A.length; i++) {
+    const g = A[(w.rnd() * A.length) | 0];
+    if (!g.seen) continue;
+    const u = unit(sub(g.p, e.p));
+    let n = 0;
+    for (const q of A) if (q.seen && dot3(sub(q.p, e.p), u) > C * (q.D || 1)) n++;
+    const s = n - 5 * Math.acos(Math.max(-1, Math.min(1, dot3(u, e.look))));
+    if (!best || s > best.s) best = { s, u, n };
+  }
+  return best?.u ?? null;
+}
+const afresh = (w, e) => {
+  e.ghosts = [];
+  e.wider = 1;
+  imagine(w, e, FOE.ghosts);
+};
 // how far an engine carries to it while it hunts
 const carries = (sig) => FOE.noise * Math.pow(sig, 1.2);
 function listen(w, e) {
@@ -146,6 +233,7 @@ function listen(w, e) {
     const far = Math.min(FOE.scan, FOE.echo * carries(loud) * aspect(w.s, mul(sub(e.p, w.s.p), 1 / (e.R || 1))));
     if (w.over || e.lock || D > far) return;
     hear(w, e, Math.max(e.fix, 0.2 + 0.5 * (1 - D / far)));
+    afresh(w, e);
     return;
   }
   if (D > FOE.scan || w.over || past > FOE.window) e.wave = null;
@@ -167,6 +255,7 @@ function track(w, e, dt) {
     open = clear(w, e.p, s.p) && !dusty(w, e.p, s.p);
   e.open = open;
   e.R = R;
+  ponder(w, e, dt);
   // sound
   const reach = carries(s.sig || 0) * (open ? 1 : FOE.muffle) * aspect(s, mul(u, -1));
   e.hears =
@@ -177,11 +266,21 @@ function track(w, e, dt) {
       best = (open ? 1 : 0.85) * Math.min(1, 0.2 + 1.3 * loud);
     const fix = e.fix < best ? Math.min(best, e.fix + dt * (0.012 + 0.13 * loud)) : Math.max(best, e.fix - dt / 30);
     // it keeps listening for as long as you keep making noise
-    if (fix > 0.28 || best > e.fix) hear(w, e, fix);
-    else e.fix = fix;
+    if (fix > 0.28 || best > e.fix) {
+      hear(w, e, fix);
+      e.wider = 1;
+      // new sound, new guesses, replacing the oldest
+      e.gn = (e.gn || 0) + dt * 25;
+      if (e.gn > 1) {
+        imagine(w, e, e.gn | 0);
+        e.gn %= 1;
+      }
+    } else e.fix = fix;
   } else e.fix = Math.max(0, e.fix - dt / 30);
   listen(w, e);
   // light
+  e.warm = e.light ? Math.min(FOE.warm, (e.warm || 0) + dt) : 0;
+  e.beamOn = e.warm >= FOE.warm;
   const off = Math.acos(Math.max(-1, Math.min(1, dot3(e.look, u))));
   e.off = off;
   if (w.over) e.lock = false;
@@ -194,13 +293,19 @@ function track(w, e, dt) {
       e.fix = 0.8;
       e.sweep = 0;
       e.heardAt = w.time;
+      e.ghosts = [];
+      e.wider = 1;
+      imagine(w, e, FOE.ghosts);
       w.ev.push('unlocked');
     }
   } else {
-    const lit = open && ((e.light && off < FOE.half && R < FOE.sight) || R < FOE.touch);
+    const lit = open && ((e.beamOn && off < FOE.half && R < FOE.sight) || R < FOE.touch);
     // light on you is enough, however cold and quiet you are
-    e.spot = lit ? 1 : 0;
-    if (lit) {
+    if (lit && !e.spot) w.ev.push('lit');
+    e.spot = lit ? Math.min(1, (e.spot || 0) + dt / FOE.catch) : Math.max(0, (e.spot || 0) - dt / 1.2);
+    e.lit2 = lit;
+    if (lit) e.est = { p: [...s.p], v: mul(s.v, 0.8) };
+    if (e.spot >= 1) {
       e.light = true;
       e.cool = Math.min(e.cool, w.time);
       e.lock = true;
@@ -220,19 +325,17 @@ function track(w, e, dt) {
     if (w.rnd() < dt / 6) push(e.est.v, any(w.rnd), 0.3);
     e.est.v = mul(e.est.v, Math.exp(-0.012 * dt));
   }
-  // where the light points: on you, or weaving across the place it last heard something, wider as that goes stale
-  const c = unit(sub(e.est.p, e.p));
-  let goal = c,
-    rate = 0.9;
+  // where the light points: on you, or at the best place left to check
+  let goal = unit(sub(e.est.p, e.p)),
+    rate = 1.1;
   if (!e.lock) {
-    e.sweep += dt;
-    const sp = Math.min(1.15, e.spread * (1 + (w.time - e.heardAt) / 9) + (w.time - e.heardAt) / 45),
-      f = Math.min(0.42, 0.11 / sp + 0.16),
-      a = unit(flat(Math.abs(c[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0], c)),
-      b = [c[1] * a[2] - c[2] * a[1], c[2] * a[0] - c[0] * a[2], c[0] * a[1] - c[1] * a[0]];
-    goal = unit(mad(mad(c, b, sp * Math.sin(e.sweep * f)), a, sp * 0.75 * Math.sin(e.sweep * f * 0.271 + e.bias)));
-    rate = FOE.sweep;
-    e.wide = sp;
+    const at = e.lookAt && Math.acos(Math.max(-1, Math.min(1, dot3(e.look, e.lookAt)))) < 0.02;
+    if (!(w.time < e.lookT) || at) {
+      e.lookT = w.time + 1.2;
+      e.lookAt = beamAt(w, e) ?? unit(mad(goal, any(w.rnd), 0.35));
+    }
+    goal = e.lit2 ? u : e.lookAt;
+    rate = e.lit2 ? 0.3 : FOE.sweep;
   }
   const g = Math.acos(Math.max(-1, Math.min(1, dot3(e.look, goal))));
   e.look =
@@ -242,14 +345,16 @@ function shaken(w, e) {
   const c = w.clouds?.at(-1);
   if (!c || e.told === c) return;
   e.told = c;
-  if (L3(sub(c.p, w.s.p)) > 75) return;
+  // near where it thinks you are, that is. It does not know where you really are
+  if (L3(sub(c.p, e.est.p)) > 75) return;
   e.q = Math.min(e.q, 0.2);
   e.lock = false;
   e.spot = 0;
   e.spread = 0.7;
-  e.fix = 0;
+  e.fix = 0.45;
   e.sweep = 0;
   e.heardAt = w.time - 6;
+  afresh(w, e);
   e.paint = 0;
   e.slip = any(w.rnd);
   push(e.est.v, any(w.rnd), 1.6);
@@ -314,10 +419,10 @@ function shoot(w, e, u, R, q, min, hold = 5.5) {
   const ok =
     w.time - e.seen < 1 &&
     (FOE.bold ? R < FOE.scan || e.q > q : e.q > q) &&
-    R > (FOE.bold ? 6 : min) &&
+    R > (FOE.bold ? FOE.arm : min) &&
     R < 620 &&
     e.tubes > 0 &&
-    flying(w, e) < FOE.salvo &&
+    flying(w, e) < (w.salvo ?? FOE.salvo) &&
     w.time > e.cool &&
     !w.over &&
     e.open &&
@@ -330,7 +435,7 @@ function shoot(w, e, u, R, q, min, hold = 5.5) {
     if (e.paint > hold) {
       fireFrom(w, e, e.est);
       e.paint = 0;
-      e.cool = w.time + 12 + w.rnd() * 6;
+      e.cool = w.time + FOE.reload * (0.8 + 0.4 * w.rnd());
       e.log.fire = (e.log.fire || 0) + 1;
       return true;
     }
@@ -342,10 +447,10 @@ function shoot(w, e, u, R, q, min, hold = 5.5) {
       e.q > 0.45 &&
       gone > 3 &&
       gone < 30 &&
-      R > 55 &&
-      R < 340 &&
+      R > FOE.arm &&
+      R < 400 &&
       e.tubes > 0 &&
-      flying(w, e) < FOE.salvo &&
+      flying(w, e) < (w.salvo ?? FOE.salvo) &&
       w.time > e.cool &&
       !w.over &&
       w.rnd() < e.dt / 16
@@ -384,12 +489,18 @@ function prowl(w, e, dt, u, R) {
     } else {
       // it knows nothing but the last trace it had of you. It works around that from rock to rock, ever wider as the trace ages
       const from = (e.home ??= [...e.est.p]);
+      if (fresh < 1 && e.fix > 0.2 && !(w.time - e.curious < 20)) {
+        // a faint noise, not enough to start a hunt: it drifts over that way
+        e.curious = w.time;
+        e.home = e.goal = [...e.est.p];
+        e.until = w.time + 90;
+      }
       if (!e.goal || w.time > e.until || L3(sub(e.goal, e.p)) < 25) {
         const wide = Math.min(380, 90 + (w.time - Math.max(e.heardAt, e.seen, e.born - 60)) * 0.6);
         e.goal = mad(from, any(r), wide * (0.4 + 0.6 * r()));
         e.until = w.time + 140;
       }
-      e.wish = toward(e, e.goal, 5);
+      e.wish = toward(e, e.goal, 6);
       return 0.6;
     }
   }
@@ -397,7 +508,7 @@ function prowl(w, e, dt, u, R) {
   if (e.lock) {
     e.goal = null;
     // it does not need to point at you to shoot. It matches your speed and holds off, and only turns to burn when it has to chase
-    e.wish = mad(e.est.v, u, R > 170 ? Math.min(7, (R - 130) * 0.08) : R < 60 ? -2 : 0);
+    e.wish = mad(e.est.v, u, R > 190 ? Math.min(8, (R - 150) * 0.08) : R < FOE.arm * 1.15 && R > 62 ? 5 : R < 40 ? -2 : 0);
     shoot(w, e, u, R, FOE.shoot, 6, FOE.hold);
   } else {
     if (fresh > FOE.patience) {
@@ -407,25 +518,31 @@ function prowl(w, e, dt, u, R) {
       e.pinged = -1e9; // straight back to pulsing
       return 0.6;
     }
-    const see = clear(w, e.p, e.est.p);
+    // how much of where you could be is out of sight from here? When most of it is, go round and look from there
+    const A = e.ghosts,
+      dark = A.filter((g) => !g.seen).length / (A.length || 1);
     if (e.goal) push(e.goal, e.est.v, dt);
-    // blocked, or it has stared long enough: pick the best new angle on the spot
-    if (!e.goal ? !see || fresh > 14 || R < 60 : w.time > e.until || L3(sub(e.goal, e.p)) < 16) {
-      const back = mul(u, -1),
-        rad = Math.max(55, Math.min(120, R * 0.8));
+    if (e.goal ? w.time > e.until || L3(sub(e.goal, e.p)) < 16 : dark > 0.45 || fresh > 10) {
+      const hid = A.filter((g) => !g.seen),
+        sample = Array.from({ length: Math.min(16, hid.length) }, () => hid[(r() * hid.length) | 0]),
+        mid = sample.length
+          ? mul(
+              sample.reduce((a, g) => mad(a, g.p, 1), [0, 0, 0]),
+              1 / sample.length,
+            )
+          : e.est.p;
       let best = null;
-      for (let i = 0; i < 14; i++) {
-        const a = 0.9 + r() * 1.1,
-          q = mad(e.est.p, unit(mad(mul(back, Math.cos(a)), unit(flat(any(r), u)), Math.sin(a))), rad),
-          score =
-            (clear(w, q, e.est.p) ? 0 : 200) + L3(sub(q, e.p)) + (near(w, q, 1).some((k) => L3(sub(k.p, q)) < k.r + 5) ? 400 : 0);
-        if (!best || score < best.score) best = { q, score };
+      for (let i = 0; i < 12; i++) {
+        const q = mad(mid, any(r), 60 + r() * 110);
+        if (near(w, q, 1).some((k) => L3(sub(k.p, q)) < k.r + 6)) continue;
+        const score = sample.reduce((n, g) => n + (clear(w, q, g.p) ? 1 : 0), 0) / (sample.length || 1) - L3(sub(q, e.p)) / 260;
+        if (!best || score > best.score) best = { q, score };
       }
-      e.goal = best.q;
-      e.until = w.time + 45;
+      e.goal = best?.q ?? mad(mid, any(r), 90);
+      e.until = w.time + 40;
       e.log.flank = (e.log.flank || 0) + 1;
     }
-    e.wish = mad(e.goal ? toward(e, e.goal, 8) : mul(u, R > 130 ? 6 : 1), e.est.v, 0.8);
+    e.wish = mad(e.goal ? toward(e, e.goal, 9) : mul(u, R > 130 ? 6 : 1), e.est.v, 0.6);
     shoot(w, e, u, R, FOE.shoot, 6, FOE.hold);
   }
   return 0.9;
@@ -649,7 +766,7 @@ function decide(w, e, dt) {
   e.thr += (to - e.thr) * (1 - Math.exp(-dt / 0.8));
   if (e.thr < 0.03) e.thr = 0;
 }
-// Any number of hunters, each with its own senses, beliefs, light, laser and torpedoes. They tell each other nothing.
+// Any number of hunters, each with its own senses, beliefs, light, laser and torpedoes. They share what they know by radio, roughly.
 // w.foes is all of them. w.want is how many there should be. w.foe is whichever matters most to you right now
 function hunt(w, dt) {
   const A = (w.foes ??= []);
@@ -658,24 +775,33 @@ function hunt(w, dt) {
     w.foeAt = A.length < (w.want ?? 1) ? w.time + FOE.gap : null;
   }
   for (const e of [...A]) hunter(w, e, dt);
+  fly(w, dt);
   const rank = (e) => (e.lock ? -2000 : e.light ? -1000 + 300 * Math.min(1, e.off ?? 1) : 0) + (e.R ?? 1e3) * 0.5;
   w.foe = w.foes.reduce((a, e) => (!a || rank(e) < rank(a) ? e : a), null);
   w.spot = w.foe?.sign ?? null;
 }
 function hunter(w, e, dt) {
   track(w, e, dt);
+  // your pulse has to reach it first. It gives a rough place, rougher from further off
   if (w.pulsed !== e.heard1) {
     e.heard1 = w.pulsed;
-    if (w.pulsed !== undefined && e.R < FOE.ears && !w.over && !e.lock) {
-      hear(w, e, Math.max(e.fix, 0.8));
+    if (w.pulsed !== undefined && e.R < FOE.ears) e.cry = { at: w.time + e.R / FOE.wave };
+  }
+  if (e.cry && w.time > e.cry.at) {
+    e.cry = null;
+    if (!w.over && !e.lock) {
+      hear(w, e, Math.max(e.fix, FOE.call - 0.25 * Math.min(1, e.R / FOE.ears)));
+      afresh(w, e);
       if (!FOE.bold && e.state !== 'tail') go(w, e, 'stalk', 1e9);
     }
   }
   // you hit a rock. Everyone in range hears it, through anything, and comes to look
   if (w.clang && w.clang.at !== e.heard3) {
     e.heard3 = w.clang.at;
-    if (w.time - w.clang.at < 1 && !w.over && !e.lock && e.R < FOE.clang * (0.2 + 0.8 * w.clang.loud))
+    if (w.time - w.clang.at < 1 && !w.over && !e.lock && e.R < FOE.clang * (0.2 + 0.8 * w.clang.loud)) {
       hear(w, e, Math.max(e.fix, 0.5 + 0.35 * w.clang.loud));
+      afresh(w, e);
+    }
   }
   // its torpedoes have lost the laser but it can still hear you: it keeps sending them to where the noise is
   if (!e.sees && e.hears && e.fix > 0.5)
@@ -684,6 +810,20 @@ function hunter(w, e, dt) {
         t.c.last = { p: [...e.est.p], v: [0, 0, 0], at: w.time };
         if (w.t === t) w.last = t.c.last;
       }
+  // the radio: whoever has you tells the rest, but only roughly, and only now and then
+  if ((e.lock || (e.state === 'seek' && e.fix > 0.6 && w.time - e.heardAt < 1)) && !w.over && !(w.time - e.told2 < 7)) {
+    e.told2 = w.time;
+    for (const o of w.foes)
+      if (o !== e && !o.lock && L3(sub(o.p, e.p)) < FOE.radio && !(w.time - o.heardAt < 3 && o.fix > 0.5)) {
+        o.est = { p: mad(e.est.p, any(w.rnd), 18), v: [...e.est.v] };
+        o.fix = 0.6;
+        o.heardAt = w.time;
+        o.spread = 0.25;
+        afresh(w, o);
+        o.log.radio = (o.log.radio || 0) + 1;
+      }
+  }
+  gun(w, e, dt);
   shaken(w, e);
   if (!w.over) decide(w, e, dt);
   else {

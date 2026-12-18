@@ -105,7 +105,7 @@ def footsteps_rule_hears_you_only_if_you_move_as_its_pulse_passes(h):
 
 def its_pulses_do_not_find_a_drifting_ship(h):
     h.wait(2500)
-    h.place_hunter(60)
+    h.place_hunter(130)
     h.js('G_.w.foe.look=[0,1,0];G_.w.s.v=[0,0,-1.5];window.N=G_.au.pulses||0')
     for _ in range(3):
         h.js('G_.w.foe.pinged=G_.w.time-100;window.N=G_.au.pulses||0')
@@ -181,6 +181,7 @@ def hitting_a_rock_brings_the_hunter(h):
 
 def point_and_burn_steers_from_each_squeeze(h):
     h.wait(1500)
+    h.js('G_.scheme=2')
     h.press('right', 'a-button')
     h.until('G_.scheme===1', 10)
     h.aim('right', 0.5, -0.3)
@@ -211,37 +212,21 @@ def draw_the_burn_plans_then_burns(h):
     h.until('G_.thr===0&&!G_.plan', 10)
 
 
-def go_there_flies_itself_and_stops(h):
-    h.wait(1500)
-    h.js('G_.scheme=3')
-    h.hand('right', 0.15, -0.3, -0.3)
-    h.wait(400)
-    h.button('right', 'trigger', 0.5)
-    h.wait(500)
-    h.hand('right', 0.21, -0.27, -0.35)
-    h.wait(800)
-    h.button('right', 'trigger', 0)
-    h.until('G_.goal', 10)
-    h.js('window.P=[...G_.goal.p]')
-    h.until('!G_.goal', 150)
-    assert h.js('Math.hypot(...P.map((v,i)=>v-G_.w.s.p[i]))') < 5 and not h.js('G_.w.clang')
-
-
 def thumbstick_turns_the_ship(h):
     h.wait(1500)
-    h.js("G_.scheme=4;window.N=[...G_.nose];XD.controllers.left.updateAxes('thumbstick',1,0)")
+    h.js("G_.scheme=3;window.N=[...G_.nose];XD.controllers.left.updateAxes('thumbstick',1,0)")
     h.until('Math.acos(Math.min(1,G_.nose.reduce((a,v,i)=>a+v*N[i],0)))' + '>.5', 20)
 
 
 def several_hunters_work_at_once(h):
     h.wait(2000)
-    h.place_hunter(90, yaw=-0.4)
+    h.place_hunter(190, yaw=-0.4)
     h.js('window.A=G_.w.foe;G_.arrive(G_.w,150);G_.arrive(G_.w,200);window.F=G_.w.foes')
     h.js("for(const e of F)Object.assign(e,{state:'patrol',cool:1e9,tubes:0,pinged:G_.w.time+1e6,look:[0,1,0]})")
     h.wait(1500)
     assert h.js('F.length') == 3 and h.js('G_.drawn') == 3, h.js('[F.length,G_.drawn]')
     # each has its own state, and only the one that fired guides its torpedo
-    h.js("window.I=setInterval(()=>{const w=G_.w,e=A;Object.assign(e,{light:true,state:'seek',heardAt:w.time,fix:1});e.look=w.s.p.map((v,i)=>(v-e.p[i])/e.R);e.est={p:[...w.s.p],v:[...w.s.v]}},8);A.tubes=9;A.cool=0")
+    h.js("window.I=setInterval(()=>{const w=G_.w,e=A;Object.assign(e,{light:true,warm:9,state:'seek',heardAt:w.time,fix:1});e.look=w.s.p.map((v,i)=>(v-e.p[i])/e.R);e.est={p:[...w.s.p],v:[...w.s.v]}},8);A.tubes=9;A.cool=0")
     h.until('A.lock&&G_.w.foe===A', 40)
     assert h.js('F.filter(e=>e.lock).length') == 1
     h.until('G_.w.ts?.length>0', 40)
@@ -254,15 +239,85 @@ def several_hunters_work_at_once(h):
 
 def hunter_kills_a_noisy_ship_then_you_fly_again(h):
     h.wait(2000)
-    h.place_hunter(130, quiet=False)
+    h.place_hunter(230, quiet=False)
     h.button('right', 'trigger', 0.9)
+    h.until("G_.w.foe.state==='seek'", 60)
+    h.button('right', 'trigger', 0)  # and then sit still
+    h.js('G_.w.s.v=[0,0,0]')
     h.until("G_.w.ts&&G_.w.ts.length>0", 180)
     h.until('(G_.au.counts||0)>0', 90)  # it commits, and you hear the countdown
     h.until("G_.w.over==='hit'", 120)
     h.until('!G_.w.over', 60)
 
 
+def parking_on_the_hunter_gets_you_shot(h):
+    h.wait(2000)
+    h.place_hunter(8, quiet=False)
+    h.js('window.Z=0;window.I=setInterval(()=>{Z=Math.max(Z,G_.w.rounds?.length||0)},10)')
+    h.until('Z>3', 60)
+    assert h.js('!(G_.w.ts||[]).length'), 'guns, not torpedoes, this close'
+    h.until("G_.w.over==='hit'", 90)
+
+
+def guns_are_stopped_by_rock(h):
+    h.wait(2000)
+    h.place_hunter(60, quiet=False)
+    h.until('G_.w.rounds?.length>5', 60)
+    h.shot('guns')
+    n = h.js('G_.w.rocks.length')
+    h.js("""(()=>{const w=G_.w,k={...w.rocks[0],v:[0,0,0],r:5,p:w.s.p.map((v,i)=>v+(w.foe.p[i]-v)*.25)};(w.loose??=[]).push(k);
+      window.I=setInterval(()=>{const w=G_.w,e=w.foe;if(!e)return;k.p=w.s.p.map((v,i)=>v+(e.p[i]-v)*.25);k.v=[0,0,0];if(!w.loose.includes(k))w.loose.push(k)},8);window.K=k})()""")
+    h.wait(700)
+    h.js('G_.w.rounds=[];window.G0=G_.w.gunHits||0')
+    h.until('G_.w.chips?.length>2', 30)
+    h.shot('guns-on-rock')
+    assert h.js('(G_.w.gunHits||0)-G0') <= 1, 'rounds came through the rock'
+    assert h.js('!K.gone'), 'rounds should not break rocks'
+
+
+def the_light_takes_a_moment_to_lock(h):
+    h.wait(2000)
+    h.place_hunter(200)
+    h.js("""window.T={};window.I=setInterval(()=>{const w=G_.w,e=w.foe;if(!e)return;Object.assign(e,{light:true,warm:9,state:'seek',heardAt:w.time,fix:1});
+      e.look=w.s.p.map((v,i)=>(v-e.p[i])/e.R);if(e.spot>0&&!T.a)T.a=w.time;if(e.lock&&!T.b)T.b=w.time},4)""")
+    h.until('T.b', 40)
+    assert h.js('T.b-T.a') > 1.2, h.js('T')
+
+
+def the_whole_job(h):
+    h.wait(2000)
+    h.js('G_.w.want=0;G_.w.foeAt=null')
+    asked = h.js('G_.w.job.pings')
+    h.until('G_.w.job.answer', 90)  # the scan you arrive with
+    assert h.js('G_.w.job.state') == 'find'
+    h.js("""(()=>{const w=G_.w;w.s.v=[0,0,0];for(let i=0;i<500;i++){const a=i*2.4,y=1-2*((i%25)+.5)/25,r=Math.sqrt(1-y*y),
+      P=w.s.p.map((x,k)=>x+[Math.cos(a)*r,y,Math.sin(a)*r][k]*60);if(G_.clear(w,w.s.p,P)){w.job.box.p=P;break}}})()""")
+    h.wait(3000)
+    assert h.js('!(G_.w.job.fixAt>0)'), 'it should say nothing until you ping'
+    h.until('G_.dim<.02', 200)
+    h.scan()
+    h.until('G_.w.job.fixAt>0', 60)
+    h.js('G_.w.s.p=G_.w.job.box.p.map((v,i)=>v+(i?0:2));G_.w.s.v=[0,0,0]')
+    h.until('G_.w.job.hold>3', 40)
+    h.shot('winch')
+    h.until("G_.w.job.state==='carry'", 60)
+    assert h.js('G_.w.clang.loud') == 0.5 and h.js('G_.w.s.mass') > 1.5
+    h.shot('carrying')
+    h.js('G_.w.s.p=G_.w.job.drop.p.map((v,i)=>v+(i?0:3));G_.w.s.v=[0,0,0]')
+    h.until("G_.w.job.state==='done'", 60)
+    h.until('G_.w.job.run===2', 60)
+    assert h.js("G_.w.job.state==='find'&&G_.w.salvo===2&&G_.w.s.mass===1")
+    # and dying starts the same run again
+    h.js("(()=>{const w=G_.w;for(let i=0;i<200&&!w.over;i++){const a=i*2.4,y=1-2*(i%20)/20,r=Math.sqrt(1-y*y),p=w.s.p.map((x,k)=>x+[Math.cos(a)*r,y,Math.sin(a)*r][k]*5);if(G_.clear(w,p,w.s.p)){w.t.p=p;G_.burst(w,null)}}})()")
+    h.until('!G_.w.over', 60)
+    assert h.js("G_.w.job.run===2&&G_.w.job.state==='find'&&!G_.w.foes.length&&G_.w.hull===1")
+
+
 TESTS = [
+    parking_on_the_hunter_gets_you_shot,
+    guns_are_stopped_by_rock,
+    the_light_takes_a_moment_to_lock,
+    the_whole_job,
     flying_and_braking,
     ship_holds_its_heading_until_you_thrust,
     scan_is_one_pulse_with_a_cooldown,
@@ -279,7 +334,6 @@ TESTS = [
     hitting_a_rock_brings_the_hunter,
     point_and_burn_steers_from_each_squeeze,
     draw_the_burn_plans_then_burns,
-    go_there_flies_itself_and_stops,
     thumbstick_turns_the_ship,
     several_hunters_work_at_once,
     hunter_kills_a_noisy_ship_then_you_fly_again,

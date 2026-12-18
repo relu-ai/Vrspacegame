@@ -33,7 +33,8 @@ import {
   aspect,
 } from './sim.js';
 import { arrive, hunt, FOE, carries } from './enemy.js';
-import { autopilot } from './autopilot.js';
+import { GUN } from './guns.js';
+import { brief, job, threat, JOB } from './mission.js';
 const TAU = Math.PI * 2,
   V = (a) => new T.Vector3(a[0], a[1], a[2]),
   fib = (n) =>
@@ -531,12 +532,13 @@ const Lamp = () => {
       }
       at.needsUpdate = au2.needsUpdate = true;
       Un.uT.value = (Un.uT.value + dt) % 1000;
-      Un.uA.value = 1;
+      const up = (e.warm ?? FOE.warm) / FOE.warm;
+      Un.uA.value = up < 1 ? up * up * (Math.random() < 0.3 ? 0.3 : 0.8) : 1; // flickers as it comes up
       if (!main) return;
       for (const k of w.rocks) if (lit(k)) near.push(k);
       near.sort((a, b) => L3(sub(a.p, e.p)) - L3(sub(b.p, e.p)));
       RU.uOcc.value.forEach((v, i) => (near[i] ? v.set(...rel(near[i].p), near[i].r) : v.set(0, 0, 0, 0)));
-      RU.uBeam.value.set(o[0], o[1], o[2], FOE.sight);
+      RU.uBeam.value.set(o[0], o[1], o[2], e.beamOn ? FOE.sight : 0);
       RU.uBeamD.value.set(n[0], n[1], n[2], half);
     },
   };
@@ -949,7 +951,7 @@ let w,
   clock = 0,
   sclock = 0,
   pace = 1,
-  mix = 'Mixed',
+  mix = 'True',
   aimAt = [0, 0, -1],
   thr = 0,
   stop = 0,
@@ -1279,9 +1281,71 @@ function say(a = '', b = '', hold = 0) {
   msg.userData.set(a ? [[a, 64, '#ff9a2e'], ...(b ? [[b, 38, '#b8691c']] : [])] : []);
   document.getElementById('say').textContent = [a, b].filter(Boolean).join('. ');
 }
+let nextRun = 0;
+const tell = (a, b, t = 5) => {
+  say(a, b);
+  toast = clock + t;
+};
+// a new box to find. Each delivery makes it harder: threat() says how
+function assign(n) {
+  brief(w, n);
+  const h = threat(n),
+    fixed = new URLSearchParams(location.search).get('hunters');
+  w.want = Math.max(0, Math.min(6, fixed === null ? h.hunters : +fixed || 0));
+  w.salvo = h.salvo;
+  if ((w.foes?.length ?? 0) < w.want) w.foeAt = w.time + (w.foes?.length ? 20 : h.quiet);
+  tell('Run ' + n + '. Find the box', 'It only answers a ping', 7);
+}
 function event(x) {
   const t = w.t,
     e = w.foe;
+  if (x === 'zip') {
+    if (au && clock > (au.zipAt || 0)) {
+      au.zipAt = clock + 0.03;
+      puff(2200 + Math.random() * 2600, 0.07, 0.8, 'bandpass', 4);
+    }
+    buzz(0.45, 22);
+    return;
+  }
+  if (x === 'answer' || x === 'found') {
+    const a = w.job.answer,
+      near = 1 - Math.min(1, a.R / JOB.ears),
+      n = x === 'found' ? 4 : 2;
+    vt.fromArray(a.u).applyQuaternion(tank.quaternion);
+    const out = au?.c.createStereoPanner?.();
+    if (out) {
+      out.pan.value = Math.max(-0.9, Math.min(0.9, vt.x));
+      out.connect(au.vol);
+      // higher and louder the closer you are
+      for (let i = 0; i < n; i++)
+        setTimeout(
+          () => au && tone(520 + 700 * near + 180 * i, 0.16, 0.12 + 0.25 * near, out, 'triangle', 500 + 700 * near + 180 * i),
+          i * 130,
+        );
+    }
+    if (x === 'found') {
+      buzz(0.6, 120);
+      if (!w.job.told) tell('There it is', 'Get alongside and hold still');
+      w.job.told = true;
+    }
+    return;
+  }
+  if (x === 'taken') {
+    tell('Aboard. It is heavy', 'Everything heard that. Take it to the marker');
+    buzz(1, 300);
+    if (au) {
+      tone(300, 1.6, 0.5, au.vol, 'sawtooth', 1300);
+      puff(200, 0.8, 1.2);
+    }
+    return;
+  }
+  if (x === 'delivered') {
+    const j = w.job;
+    tell('Delivered', Math.round((w.time - j.t0) / 3.6 / 6) / 10 + ' minutes, ' + j.pings + ' pings', 6);
+    nextRun = clock + 6.5;
+    if (au) [392, 523, 784].forEach((f, i) => setTimeout(() => au && tone(f, 0.5, 0.3, au.vol, 'triangle'), i * 170));
+    return;
+  }
   if (x === 'burst') {
     const P = w.clouds?.at(-1)?.p;
     if (!P) return;
@@ -1316,6 +1380,12 @@ function event(x) {
         e.told1 = e.pinged;
         if (e.R < K.heard) pulses.push({ p: [...e.p], t: clock });
       }
+    return;
+  }
+  // a searchlight has touched you: half a second to be somewhere else
+  if (x === 'lit') {
+    buzz(0.5, 70);
+    if (au) puff(3400, 0.25, 0.35, 'bandpass', 6);
     return;
   }
   if (x === 'spotted') buzz(0.9, 220);
@@ -1373,7 +1443,7 @@ const carry = () => {
   revive(w);
   w.foe = w.spot = null;
   w.foes = [];
-  w.foeAt = w.time + 50;
+  w.foeAt = null;
   pulses = [];
   marks = [];
   mark = null;
@@ -1381,9 +1451,10 @@ const carry = () => {
   trailAt = -9;
   tt = [];
   thr = stop = 0;
-  held = plan = goal = null;
+  held = plan = null;
   if (scheme) aimAt = [...nose];
-  say();
+  nextRun = 0;
+  assign(w.job?.run ?? 1);
 };
 function torpedo() {
   if (w.over || w.t.state === 'live') return;
@@ -1599,26 +1670,26 @@ const SCHEMES = [
   ['Classic', 'Point to aim, trigger burns'],
   ['Point and burn', 'Squeeze, then turn your wrist to steer'],
   ['Draw the burn', 'Half squeeze and pull to plan. Full squeeze burns'],
-  ['Go there', 'Squeeze and pull to place it. Let go to send'],
   ['Thumbsticks', 'Left stick turns, trigger burns'],
 ];
-let scheme = 0,
+const ORDER = [2, 1, 0, 3]; // Draw the burn comes first
+let scheme = 2,
   held = null, // the squeeze in progress: where the hand was, and what it is doing
-  plan = null, // Draw the burn: { dir, thr, len, on }
-  goal = null; // Go there: { p, fast, set }
+  plan = null; // Draw the burn: { dir, thr, len, on }
 try {
-  scheme = +(localStorage.getItem('scheme') || 0) % SCHEMES.length || 0;
+  const i = +(localStorage.getItem('fly') ?? 2);
+  if (ORDER.includes(i)) scheme = i;
 } catch {}
 function setScheme(i) {
   scheme = i;
-  held = plan = goal = neutral = null;
+  held = plan = neutral = null;
   aimAt = [...nose];
   try {
-    localStorage.setItem('scheme', i);
+    localStorage.setItem('fly', i);
   } catch {}
 }
 function nextScheme() {
-  setScheme((scheme + 1) % SCHEMES.length);
+  setScheme(ORDER[(ORDER.indexOf(scheme) + 1) % ORDER.length]);
   say(...SCHEMES[scheme]);
   toast = clock + 4;
   buzz(0.5, 60);
@@ -1651,22 +1722,7 @@ function drawTheBurn(o) {
   aimAt = plan.dir;
   if (on) thr = Math.max(0.08, plan.thr);
 }
-function goThere(o) {
-  held ??= { from: o.p.clone(), peak: 0 };
-  held.peak = Math.max(held.peak, o.src.hand ? 0 : o.trig);
-  const d = o.p.clone().sub(held.from),
-    len = d.length();
-  // a small pull is a short hop, and it grows quickly from there
-  held.p = len > 0.02 ? mad(w.s.p, toSpace(d), 320 * (1 + 6 * len)) : null;
-  const fast = held.peak > 0.9;
-  if (fast && !held.fast) buzz(0.6, 50, o);
-  held.fast = fast;
-}
 function letGo() {
-  if (scheme === 3 && held) {
-    goal = held.p ? { p: held.p, fast: held.fast } : null; // a squeeze without a pull calls it off
-    if (goal) buzz(0.4, 40);
-  }
   held = plan = null;
 }
 function controls(dt) {
@@ -1681,9 +1737,9 @@ function controls(dt) {
       if (!scheme) {
         if (!o.mode && (neutral || o.trig > 0.03)) wrist(o.dir, dt);
         if (!o.busy && !o.mode) thr = Math.max(0, (o.trig - 0.06) / 0.94);
-      } else if (scheme === 4) {
+      } else if (scheme === 3) {
         if (squeezed) thr = Math.max(0, (o.trig - 0.06) / 0.94);
-      } else if (squeezed) [pointAndBurn, drawTheBurn, goThere][scheme - 1](o);
+      } else if (squeezed) [pointAndBurn, drawTheBurn][scheme - 1](o);
       else if (scheme < 3) aimAt = [...nose];
       const ax = o.src.gamepad?.axes || [],
         x = ax[2] || 0,
@@ -1698,7 +1754,7 @@ function controls(dt) {
         x = ax[2] || 0,
         y = ax[3] || 0,
         m = Math.hypot(x, y);
-      if (scheme === 4 && m > 0.15) {
+      if (scheme === 3 && m > 0.15) {
         // stick up is nose up, as you see it
         const e = new T.Vector3(...aimAt).applyQuaternion(tank.quaternion);
         e.applyAxisAngle(new T.Vector3(0, 1, 0), -x * m * dt * 1.9);
@@ -1710,7 +1766,6 @@ function controls(dt) {
   }
   if (thr < 0.04) thr = 0;
   if (stop < 0.04) stop = 0;
-  if (goal && stop) goal = null; // your brake always wins
 }
 let pair = null,
   looking = -9;
@@ -1777,23 +1832,45 @@ function forecast(T1, dt) {
   }
   return A;
 }
-// how far a burn will be heard, all round: widest behind the exhaust, tightest ahead
-function hush(dir, t, eye) {
-  const far = carries(burn(t) / K.sa),
-    s = cross3(dir, eye);
-  if (L3(s) < 0.05) return;
-  const b = unit3(s); // the outline you see from where you sit
-  let was = null;
-  for (let i = 0; i <= 80; i++) {
-    const g = (i / 80) * TAU,
-      u = mad(mul(dir, Math.cos(g)), b, Math.sin(g)),
-      p = mul(u, Math.min(440, far * aspect({ nose: dir }, u)));
-    if (was && i % 2) ink.add(was, p, WARN, 0.55, 1.2);
-    was = p;
+// arrows that run along a path, at the speed you are really moving
+let flow = 0;
+function arrows(A, c, al, eye, big = 1) {
+  const gap = 0.062 / zoom,
+    z = (0.0105 * big) / zoom;
+  let left = (flow % 1) * gap,
+    gone = 0;
+  const all = A.reduce((n, p, i) => n + (i ? L3(sub(p, A[i - 1])) : 0), 0);
+  for (let i = 1; i < A.length; i++) {
+    const d = sub(A[i], A[i - 1]),
+      L = L3(d);
+    if (L < 1e-6) continue;
+    const u = mul(d, 1 / L);
+    while (left <= L) {
+      const p = mad(A[i - 1], u, left),
+        at = (gone + left) / (all || 1),
+        f = al * Math.min(1, at * 12) * (1 - at) ** 0.4;
+      let x = cross3(u, eye);
+      // pointing straight at you or away: the arrow turns into a small diamond
+      if (L3(x) < 0.15) {
+        const a = unit3(cross3(eye, [0, 1, 0.01])),
+          b = cross3(eye, a);
+        const q = [mad(p, a, z), mad(p, b, z), mad(p, a, -z), mad(p, b, -z)];
+        for (let k = 0; k < 4; k++) ink.add(q[k], q[(k + 1) % 4], c, f, 1.5 * big);
+      } else {
+        x = unit3(x);
+        const b = mad(p, u, -z * 1.3);
+        ink.add(mad(b, x, z), p, c, f, 2.8 * big);
+        ink.add(mad(b, x, -z), p, c, f, 2.8 * big);
+      }
+      left += gap;
+    }
+    left -= L;
+    gone += L;
   }
 }
 // where a burn would take you: the burn itself, then the drift after it
-function preview(dir, t) {
+// returns the drift after the burn, for the arrows
+function preview(dir, t, eye) {
   const o = {
       p: [0, 0, 0],
       v: [...w.s.v],
@@ -1801,23 +1878,31 @@ function preview(dir, t) {
       nose: [...nose],
       up: [...(w.s.up ?? [0, 1, 0])],
       om: [...(w.s.om ?? [0, 0, 0])],
+      mass: w.s.mass,
     },
-    h = 0.12;
+    h = 0.12,
+    A = [];
   let was = o.p;
-  for (let i = 0; i * h < 24; i++) {
+  for (let i = 0; i * h < 26; i++) {
     const on = i * h < 5.4;
     helm(o, h, on ? dir : null, on ? t : 0, 0, mix);
     o.p = mad(o.p, o.v, h);
     if (i % 3 !== 2) continue;
     const at = mad(w.s.p, o.p, 1),
       hit = close.some((k) => L3(sub(at, k.p)) < k.r * 1.04 + 0.4);
-    if (on || i % 6 === 5) ink.add(was, o.p, hit ? RED : on ? INK : PALE, on ? 1 : 0.8, on ? 2 : 1.3);
+    if (on) ink.add(was, o.p, hit ? RED : INK, 0.9, 1.8);
+    else {
+      if (!A.length) A.push(was);
+      A.push(o.p);
+    }
     was = o.p;
     if (hit) {
-      circle(o.p, 2.5, RED);
-      return;
+      const X = unit3(cross3(Math.abs(eye[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0], eye));
+      circle(o.p, 0.02 / zoom, RED, 1, X, cross3(eye, X));
+      break;
     }
   }
+  arrows(A, WARN, 1, eye, 1.15);
 }
 function circle(c, r, col, al = 1, A = [1, 0, 0], B = [0, 0, 1]) {
   for (let i = 0; i < 24; i++) {
@@ -1860,6 +1945,136 @@ function chevrons(d, r, st, n, c, eye) {
     ink.add(t, mad(b, s, -0.009 * k), c, 1, 1.6);
   }
 }
+// the box, what it has told you, and where to take it
+const box = (() => {
+  const g = new T.BoxGeometry(1.3, 0.9, 0.9),
+    U = { uT: { value: new T.Vector3() } },
+    m = new T.Mesh(
+      g,
+      new T.ShaderMaterial({
+        uniforms: U,
+        vertexShader: me.m.material.vertexShader,
+        fragmentShader: me.m.material.fragmentShader,
+      }),
+    ),
+    l = new T.LineSegments(new T.EdgesGeometry(g), new T.LineBasicMaterial({ transparent: true, depthWrite: false }));
+  m.add(l);
+  m.matrixAutoUpdate = false;
+  m.frustumCulled = l.frustumCulled = false;
+  tank.add(m);
+  return { m, l, U };
+})();
+// the ring that closes while the winch runs, with a click for every tenth of the way
+function winch(c, r, j, X, Y) {
+  if (!(j.hold > 0)) return;
+  const k = j.hold / JOB.hold;
+  for (let i = 0; i < 40 * k; i++) {
+    const g = (i / 40) * TAU,
+      g2 = ((i + 1) / 40) * TAU;
+    ink.add(
+      mad(mad(c, X, Math.sin(g) * r * 0.86), Y, Math.cos(g) * r * 0.86),
+      mad(mad(c, X, Math.sin(g2) * r * 0.86), Y, Math.cos(g2) * r * 0.86),
+      WARN,
+      1,
+      3,
+    );
+  }
+  if ((k * 10) | 0 && ((k * 10) | 0) !== j.click) {
+    j.click = (k * 10) | 0;
+    buzz(0.3, 25);
+    if (au) puff(900 + 900 * k, 0.05, 0.5, 'bandpass', 3);
+  }
+}
+function mission(eye) {
+  const j = w.job;
+  box.m.visible = false;
+  if (!j || w.over) return;
+  const X = unit3(cross3(Math.abs(eye[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0], eye)),
+    Y = cross3(eye, X),
+    put = (p, n, glow) => {
+      const A = unit3(cross3(n, Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])),
+        B = cross3(n, A);
+      box.m.visible = true;
+      // prettier-ignore
+      box.m.matrix.set(n[0], A[0], B[0], p[0], n[1], A[1], B[1], p[1], n[2], A[2], B[2], p[2], 0, 0, 0, 1);
+      box.m.matrixWorldNeedsUpdate = true;
+      box.U.uT.value.set(1, 0.62, 0.2).multiplyScalar(0.12 + 0.75 * glow);
+      box.l.material.color.setRGB(1, 0.7, 0.3);
+      box.l.material.opacity = 0.15 + 0.85 * glow;
+    };
+  if (j.state === 'find') {
+    const a = j.answer,
+      age = a ? (w.time - a.at) / 3.6 : 99,
+      rel = sub(j.box.p, w.s.p),
+      D = L3(rel);
+    // a far answer: a patch of sky that it is somewhere in, then nothing
+    if (a && a.rough && age < 5) {
+      const f = 0.5 * (1 - age / 5),
+        u = a.u,
+        A = unit3(cross3(u, Math.abs(u[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])),
+        B = cross3(u, A),
+        R = Math.min(440, 0.55 / zoom);
+      circle(mul(u, R), R * Math.tan(a.rough) * 1.15, INK, f, A, B);
+      ink.add(mul(u, R * 0.25), mul(u, R * 0.93), INK, 0.7 * f, 1.2);
+      chevrons(u, R * zoom * 0.95, 0.018, 3, INK, eye);
+    }
+    // once you have seen exactly where it is you can find the place again
+    if (j.fixAt > 0) {
+      const g = Math.max(0, 1 - (w.time - j.fixAt) / 36);
+      put(rel, [0.8, 0.1, 0.6], g);
+      marker(j.box.p, false, 0.35 + 0.65 * g, eye);
+      if (D < 22) {
+        const ok = L3(w.s.v) < JOB.slow;
+        circle(rel, JOB.grab, ok ? INK : RED, 0.9, X, Y);
+        winch(rel, JOB.grab, j, X, Y);
+      }
+    }
+  } else {
+    if (j.state === 'carry') {
+      put(mul(nose, -(MYSIZE[0] / 2 + 0.85)), nose, 0.35 + 0.25 * Math.sin(clock * 5));
+      const d = sub(j.drop.p, w.s.p),
+        D = L3(d);
+      marker(D > 440 ? mad(w.s.p, d, 440 / D) : j.drop.p, false, 1, eye);
+      if (D < 440) circle(d, JOB.drop, L3(w.s.v) < JOB.slow || D > 30 ? INK : RED, 0.8, X, Y);
+      winch(d, JOB.drop, j, X, Y);
+    }
+  }
+}
+// rounds in flight, and what they do to rock
+let chipAt = 0;
+function battle() {
+  for (const b of w.rounds || []) {
+    const p = rel2(b.p),
+      u = mul(b.v, 1 / L3(b.v));
+    ink.add(mad(p, u, -2.6), p, [1, 0.5, 0.22], 1, 2);
+    ink.add(mad(p, u, -5.5), mad(p, u, -2.6), [0.8, 0.2, 0.08], 0.6, 1.2);
+  }
+  for (const c of w.chips || []) {
+    const a = (w.time - c.t) / 3.6;
+    if (a > 0.45) continue;
+    if (!c.s)
+      c.s = Array.from({ length: 7 }, () =>
+        unit3([c.n[0] + Math.random() * 1.8 - 0.9, c.n[1] + Math.random() * 1.8 - 0.9, c.n[2] + Math.random() * 1.8 - 0.9]),
+      );
+    const p = rel2(c.p);
+    if (a < 0.07) dust.add(p, [1, 0.9, 0.7], 1, 7);
+    for (const [i, d] of c.s.entries()) dust.add(mad(p, d, a * (6 + i * 2)), [1, 0.62, 0.28], 1 - a / 0.45, 2.2);
+    if (!c.heard && au && clock > chipAt) {
+      c.heard = true;
+      chipAt = clock + 0.035;
+      const D = L3(p);
+      if (D < 60) puff(900 + Math.random() * 1500, 0.07, 0.35 / (1 + (D / 14) ** 2), 'bandpass', 2);
+    }
+  }
+  for (const b of crew) {
+    const e = b.e;
+    if (!e?.firing || Math.random() < 0.3) continue;
+    const p = mad(rel2(e.p), e.nose, (e.shot % 2 ? 1 : -1) * 2.6);
+    dust.add(p, [1, 0.75, 0.45], 1, 9);
+    ink.add(p, mad(p, e.gdir, 3), [1, 0.7, 0.35], 1, 3);
+  }
+}
+const rel2 = (p) => sub(p, w.s.p);
 // puffs from the small thrusters at each end of a hull, on whichever faces are pushing just now
 function jets(o, at, [L, W, H], slide, c, al) {
   const n = o.nose,
@@ -1933,9 +2148,13 @@ function draw() {
     }
   }
   if (!w.over) {
-    const A = forecast(14, 0.35);
-    if (burning) path(A, INK, 1, 1.6);
-    else if (v > 0.05) for (let i = 1; i < A.length; i += 2) ink.add(A[i - 1], A[i], PALE, 0.9, 1.3);
+    // where you are drifting right now. While you burn it shows where you would go if you let go this moment
+    flow += Math.min(0.03, (v * 3.6) / 60 / (0.062 / zoom));
+    if (v > 0.08) {
+      const A = [];
+      for (let i = 0; i <= 12; i++) A.push(mul(s.v, i * 1.6));
+      arrows(A, burning ? WARN : INK, plan && !plan.on ? 0.4 : 0.95, eye);
+    }
     for (let i = 0; i < 16; i++) {
       const a = (RING * 0.2 + i * 0.016) * k,
         f = 1 - i / 16;
@@ -1943,18 +2162,24 @@ function draw() {
     }
   }
   if (!w.over && plan && plan.len > 0.025) {
-    const L = plan.len / zoom;
-    ink.add([0, 0, 0], mul(plan.dir, L), plan.on ? WARN : INK, 1, 3);
-    chevrons(plan.dir, plan.len, 0.012, plan.on ? 3 : 1, plan.on ? WARN : INK, eye);
-    if (!plan.on) preview(plan.dir, Math.max(0.08, plan.thr));
-    hush(plan.dir, Math.max(0.08, plan.thr), eye);
+    // the pull: a thin line with a mark at each quarter of the throttle, and a red one where it starts to shout
+    const full = 0.225,
+      L = Math.min(plan.len, full) / zoom,
+      c = plan.on ? WARN : INK;
+    let x = cross3(plan.dir, eye);
+    x = L3(x) > 0.05 ? unit3(x) : [1, 0, 0];
+    ink.add([0, 0, 0], mul(plan.dir, L), c, 1, plan.on ? 3 : 1.8);
+    for (const q of [0.25, 0.5, 0.75, 0.85, 1]) {
+      const at = mul(plan.dir, (0.025 + 0.2 * q) / zoom),
+        z = (q === 0.85 ? 0.011 : 0.006) / zoom,
+        past = plan.thr >= q;
+      ink.add(mad(at, x, z), mad(at, x, -z), q >= 0.85 ? RED : c, past ? 1 : 0.35, 1.4);
+    }
+    chevrons(plan.dir, Math.min(plan.len, full), 0.012, 1, c, eye);
+    if (!plan.on) preview(plan.dir, Math.max(0.08, plan.thr), eye);
   }
-  if (!w.over && scheme === 3) {
-    if (held?.p) {
-      marker(held.p, held.fast, 1, eye);
-      hush(unit3(sub(held.p, w.s.p)), held.fast ? 0.8 : 0.28, eye);
-    } else if (goal) marker(goal.p, goal.fast, 0.7, eye);
-  }
+  mission(eye);
+  battle();
   // heat
   for (const h of heats) h.visible = false;
   heatL.intensity = 0;
@@ -2084,7 +2309,7 @@ function draw() {
       if (!old) dust.add(mul(u, R), RED, al, 6);
     }
   }
-  if (!w.over && !(w.out > 0) && scheme !== 2 && scheme !== 3) {
+  if (!w.over && !(w.out > 0) && scheme !== 2) {
     const c = mul(aimAt, 0.62 * k),
       e2 = [aimAt[1] * eye[2] - aimAt[2] * eye[1], aimAt[2] * eye[0] - aimAt[0] * eye[2], aimAt[0] * eye[1] - aimAt[1] * eye[0]],
       l2 = L3(e2),
@@ -2374,6 +2599,44 @@ function sound() {
   zm.connect(zd).connect(za.gain);
   zm.start();
   zf.connect(za).connect(zg).connect(zp).connect(vol);
+  // the guns: a saw made of noise, chopped at the rate of fire, from where the hunter is
+  {
+    const pan = c.createPanner(),
+      n = c.createBufferSource(),
+      bp = c.createBiquadFilter(),
+      chop = c.createGain(),
+      lfo = c.createOscillator(),
+      deep = c.createGain(),
+      saw = c.createOscillator(),
+      sg = c.createGain(),
+      g = c.createGain(),
+      whine = c.createOscillator(),
+      wg = c.createGain();
+    pan.panningModel = 'HRTF';
+    pan.rolloffFactor = 0;
+    n.buffer = au.buf;
+    n.loop = true;
+    bp.type = 'lowpass';
+    bp.frequency.value = 2400;
+    chop.gain.value = 0.5;
+    lfo.type = 'square';
+    lfo.frequency.value = 72;
+    deep.gain.value = 0.5;
+    lfo.connect(deep).connect(chop.gain);
+    saw.type = 'sawtooth';
+    saw.frequency.value = 72;
+    sg.gain.value = 0.35;
+    g.gain.value = 0;
+    wg.gain.value = 0;
+    whine.type = 'triangle';
+    n.connect(bp).connect(chop).connect(g);
+    saw.connect(sg).connect(g);
+    g.connect(pan);
+    whine.connect(wg).connect(pan);
+    pan.connect(vol);
+    for (const o of [n, lfo, saw, whine]) o.start();
+    au.brr = { pan, g, f: bp, whine, wg };
+  }
   au.zap = { pan: zp, f: zf, g: zg, m: zm };
   au.zap.o = [54, 54.8, 108.7].map((f) => {
     const o = c.createOscillator(),
@@ -2675,6 +2938,26 @@ function hear() {
     L.setPosition(p.x, p.y, p.z);
     L.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z);
   }
+  {
+    const b = au.brr,
+      e = (w.foes || []).filter((e) => e.firing || e.wind > 0).sort((a, q) => a.R - q.R)[0],
+      on = e && !w.over,
+      near = on ? 1 / (1 + (e.R / 60) ** 2) : 0,
+      turn = on ? Math.min(1, e.wind / GUN.wind) : 0;
+    set(b.g.gain, on && e.firing ? 0.25 + 1.15 * near : 0, on && e.firing ? 0.008 : 0.05);
+    set(b.f.frequency, on && e.open ? 2600 : 700, 0.05);
+    set(b.wg.gain, on ? 0.16 * turn * (0.3 + 0.7 * near) : 0, 0.05);
+    set(b.whine.frequency, 140 + 900 * turn * turn, 0.05);
+    if (on) {
+      const h = tank.localToWorld(V(sub(e.p, w.s.p)));
+      if (b.pan.positionX) {
+        b.pan.positionX.value = h.x;
+        b.pan.positionY.value = h.y;
+        b.pan.positionZ.value = h.z;
+      } else b.pan.setPosition(h.x, h.y, h.z);
+      if (e.firing && near > 0.2) buzz(0.12 + 0.2 * near, 30);
+    }
+  }
   // its searchlight: a buzz that swells and climbs as the beam swings toward you, dulled when a rock is in the way
   {
     const e = w.foe,
@@ -2764,11 +3047,9 @@ function frame(now) {
     viewing() || clock - looking < 0.35 || (xr && scheme > 0) || (mouse && !mouse.burn) || fingers.size > 1,
   );
   if (!xr) thr = mouse?.burn ? mouse.thr : keyThr;
-  if (goal && !w.over) {
-    const c = autopilot(w, goal);
-    ({ thr, stop } = c);
-    aimAt = c.aim;
-    if (c.done) goal = null;
+  if (nextRun && clock > nextRun && !w.over) {
+    nextRun = 0;
+    assign(w.job.run + 1);
   }
   const busy = false,
     look = viewing() || (mouse && !mouse.burn) || fingers.size > 1;
@@ -2784,12 +3065,13 @@ function frame(now) {
         s.nose = nose;
         w.jet = w.out > 0 ? 0 : stop;
         // off the trigger it drifts as it was pointing, so you can look around without turning the ship
-        helm(s, h, thr > 0.02 || scheme === 4 ? aimAt : null, thr, stop, mix, w.strain * 0.35, false);
+        helm(s, h, thr > 0.02 || scheme === 3 ? aimAt : null, thr, stop, mix, w.strain * 0.35, false);
         nose = s.nose;
       }
       const was = w.faints;
       step(w, h);
       hunt(w, h);
+      job(w, h);
       if (w.faints > was) {
         mouse = null;
         say();
@@ -2972,7 +3254,7 @@ btn.onclick = async () => {
     });
     document.body.classList.add('xr');
     flown = false;
-    say('Squeeze the right trigger to fly', 'X sends a scan. It can hear you');
+    tell('Run ' + w.job.run + '. Find the box', 'It only answers a ping. X pings', 8);
     await ren.xr.setSession(s);
   } catch (e) {
     note.hidden = false;
@@ -2991,8 +3273,7 @@ async function begin() {
     .multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), -Math.atan2(d[0], d[2]) + Math.PI - 0.5));
   w.t.state = 'gone';
   w.loop = false;
-  w.want = Math.max(0, Math.min(6, +(new URLSearchParams(location.search).get('hunters') ?? 1) || 0));
-  w.foeAt = w.time + 30;
+  assign(1);
   run = true;
   nose = [0, 0, -1];
   vt.set(0.3, 0.1, -1);
@@ -3066,9 +3347,6 @@ if (location.hash === '#test')
     },
     set scheme(i) {
       setScheme(i);
-    },
-    get goal() {
-      return goal;
     },
     get plan() {
       return plan;

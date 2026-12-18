@@ -10,6 +10,7 @@ It is a prototype, built to find out what makes the idea frightening and fun bef
 
 - [How to play](#how-to-play)
 - [The rules of the world](#the-rules-of-the-world)
+- [What the hunters know, and every thumb on the scale](#what-the-hunters-know-and-every-thumb-on-the-scale)
 - [Getting started](#getting-started)
 - [Project layout](#project-layout)
 - [How it works](#how-it-works)
@@ -21,79 +22,105 @@ It is a prototype, built to find out what makes the idea frightening and fun bef
 
 ## How to play
 
-You win by not dying: break contact, go cold and drift away. Your ship has no weapons.
+Somewhere out there is a box. Find it, take it aboard, and carry it to the marker. Your ship has no weapons.
+
+1. **Ping** (X). The box only answers a ping. From far away, or with rock in between, you get a patch of sky it is somewhere in. With a clear line inside 48 km you see exactly where it is. Everyone else hears the ping too.
+2. **Take it.** Get within 1 km and hold still for three seconds while it is winched in. A ring closes round it. As it comes aboard it cries out once, and every hunter in range hears that.
+3. **Carry it** to the marker and hold still there for three seconds. With the box aboard your ship is 1.6 times as heavy: slower to speed up, slower to stop and slower to turn.
+
+Then there is another box, and it gets harder. Die and you start the same run again with a new box.
+
+| Run | Hunters | Torpedoes each may have in the air |
+|---|---|---|
+| 1 | 1, arriving after 30 seconds | 1 |
+| 2 | 1 | 2 |
+| 3 | 2 | 1 |
+| 4 | 2 | 2 |
+| 5, 6 | 3 | 1, then 2 |
+| 7, 8 | 4 | 1, then 2 |
+| 9 on | 5 | 1 and 2 in turn |
 
 ### Controls (Quest controllers)
 
 | Control | Does |
 |---|---|
-| Right trigger | Thrust. The last part of the pull gives far more power, and far more heat |
-| Right hand | Steers. The ship points along the line from your hand. Where your hand is when you first squeeze counts as straight ahead |
-| Left trigger | Brake. It makes no heat |
-| X | One scan pulse, with a 2.5 second cooldown |
+| Right trigger, half squeeze | Pull a line out of the ship. Its direction is the burn and its length is the power. Nothing happens yet |
+| Right trigger, full squeeze | Burn along the line. Let go to stop burning |
+| Left trigger | Brake with cold gas: silent, but weak. To stop fast, burn backwards |
+| X | One ping, with a 2.5 second cooldown |
 | Both grips | Hold the view like a ball: turn it, roll it, zoom it |
 | Right thumbstick | Turn the view. Click to recentre |
+| A | Switch between ways to fly. It remembers your choice |
 | Y | Show frame rate and detail level |
 
-A on the right controller switches between five ways to fly, and remembers your choice. The left trigger always brakes.
+**Reading the display.** Small arrows run along the way you are travelling now, further apart and quicker the faster you go. While you draw a burn, a second line of arrows shows where it would take you, with a red ring where it would hit a rock. Ticks on the line mark the power, and it goes red where the engine gets very loud.
 
-| Scheme | How |
-|---|---|
-| Classic | As above. The view turns to follow the ship |
-| Point and burn | Each squeeze starts from where the ship points now. Turn your wrist to steer. The view stays put |
-| Draw the burn | Half squeeze and pull a line out of the ship: its direction and length are the burn. You see where it takes you and how far it will be heard. Squeeze fully to burn, let go to stop |
-| Go there | Squeeze and pull to place a marker, let go to send the ship. A light squeeze goes quietly, a full one goes fast. Squeeze without pulling, or brake, to call it off |
-| Thumbsticks | Left stick turns the ship, right trigger burns, right stick turns the view |
+The other ways to fly are Point and burn (each squeeze starts from where the ship points, and your wrist steers), Classic (the ship points along your hand and the view follows) and Thumbsticks. "Go there" now lives in its own game, [Vrspacegame-tactical](https://github.com/relu-ai/Vrspacegame-tactical).
 
-With bare hands, pinch right to fly, left to brake, and both to hold the view. Scanning needs a controller.
+With bare hands, pinch right to fly, left to brake, and both to hold the view. Pinging needs a controller.
 
 ### Flat screen
 
-Drag from the ship to fly, drag space to turn, scroll or pinch to zoom, `G` to scan, `Space` to brake. `T` fires a test torpedo at you and `F` changes the flight mode.
+Drag from the ship to fly, drag space to turn, scroll or pinch to zoom, `G` to ping, `Space` to brake. `T` fires a test torpedo at you and `F` changes the flight model.
 
 ## The rules of the world
 
-The hunter is a much bigger and heavier ship than yours, with weaker engines for its size.
+**Flight.** You keep all the speed you build up, in the direction you built it. Turning the ship does not turn its path. Nothing slows you down but the brakes, another burn or a rock. There is a top speed of about 13 km/s, to keep it playable.
 
-**Flight.** Ships keep their momentum, with a little help turning while under thrust. G effects are switched off. Set `GEE.on` in `src/sim.js` to bring them back.
+**Ships are heavy objects.** Each hull is a solid box with a size, a main engine and small thrusters at each end (`HULLS` in `src/sim.js`). Hitting a rock off-centre knocks a ship into a turn. A hunter is about 2 km long and needs about 14 seconds to flip right round. Where it points and where it goes are separate, so it slides on its side thrusters while it searches and shoots, and only swings round to light its main engine when it has to chase.
 
-**Ships are heavy objects.** Each hull is a solid box with a size, a main engine and small thrusters at each end (`HULLS` in `src/sim.js`). The thrusters start a turn and have to fire the other way to stop it. Hitting a rock off-centre knocks a ship into a turn. The hunter is about 2 km long: it needs over 7 seconds to turn 90 degrees and nearly 14 to flip right round. Where it points and where it goes are separate, so it slides on its side thrusters while it searches and shoots, and only swings round to light its main engine when it has to chase. Yours is 200 m long and turns right round in under a second. It only turns toward your aim while you thrust. Off the trigger it keeps its heading and drifts, and you are free to look around.
+**What gives you away**
 
-**Being seen**
+- *Your engine*, by how hard you burn and which way. Side on, a quarter of full power carries about 27 km, half about 60, full about 350. Multiply by 1.5 if your exhaust points straight at the hunter, and by 0.6 if you are flying at it. A rock in the way cuts the range by 40%. Drifting and braking are silent.
+- *Your ping.* It travels at a fixed speed, so a hunter 85 km away hears it about a second and a half later. It gives a rough place, rougher from further off.
+- *Hitting a rock.* From about 60 km for a bump to 275 for a crash. Rocks do not muffle it.
+- *Taking the box.* About 165 km.
+- *Light.* A searchlight that stays on you for half a second has you, however cold and quiet you are.
+- *Being close.* Inside 15 km with a clear view a hunter notices you without the light.
 
-- *Your engine* gives you away by how hard you burn and which way. Side on, a quarter trigger carries about 27 km, half about 60, full about 350. Multiply by 1.5 if your exhaust points straight at the hunter, and by 0.6 if you are flying at it, because your hull hides the flame. Its pulse picks out a lit engine from half as far again. A rock in the way cuts the range by 40%. Drifting and braking are silent. The same rule for direction decides how easily you see the hunter's engine.
-- *Hitting a rock* rings through the whole field. The harder the knock, the further it carries, from about 60 km for a bump to 275 for a crash, and rocks do not muffle it. Every hunter in range comes to look.
-- *Active scanning.* A pulse maps the rocks out to about 117 km and can be heard for a long way, even round rocks. It gives the hunter a good idea of where you are.
-- *Passive listening* is always on. When a pulse from the hunter reaches you, you hear it, quieter the further away it is, and a mark on your sphere shows where it came from.
-- *Cold and quiet*, you are a small ship among thousands of rocks.
+**What you can see and hear.** Rocks and ships are dark shapes against a dark sky. A hunter is drawn like any other object and is hidden when a rock is in front of it. Your ping lights up what it touches for a few seconds, hunters included. You hear their pulses, quieter with distance, and a mark on your sphere shows where each came from.
 
-| Engine | Its glow can be seen from |
-|---|---|
-| Off, or braking | 16 km |
-| Half trigger | 31 km |
-| 85% trigger | 51 km |
-| Full | 303 km |
+**A hunter on patrol** has its light off. It works from rock to rock around the last trace it had, ever wider as that ages, and sends a pulse every 5 to 7 seconds. The pulse finds you only if your engine is lit as it passes. A faint noise makes it drift over for a look.
 
-**Seeing in the dark.** Your cameras make out rocks and ships as dark shapes against a dark sky, as far as a scan reaches. The hunter is drawn like any other object: as dark as the rocks, and hidden when one is in front of it. A pulse turns the lights on: everything it touches is lit for a few seconds, the hunter included. It also tells the hunter where you are.
+**A hunter that has heard something** turns on its light, which takes a second to warm up. The beam is 8 degrees wide and reaches 160 km. It imagines 120 places you could be, drifting the way you might be drifting. It crosses off the ones it can see are empty, and when most of those left are behind rock it flies round to look there. If it runs out of ideas it thinks wider. After 30 seconds with nothing it goes back to patrol.
 
-**The hunter** does not hide. It has two moods:
+**Torpedoes** are for beyond 42 km. After the light has you, the laser holds you for under a second and then one leaves. They keep their momentum like a ship, with a thruster about a quarter stronger than yours, and they lead your turns. The laser is what guides them: break the line and they fly to where they last had you and go off there. If your engine is still loud, the hunter keeps sending them to the noise. A rock stops one. About a second from impact they commit, and you hear the countdown. Inside 3.75 km of the fireball with nothing in between, you die. Further out the shock breaks and throws rocks, splinters wear down your hull, and the haze hides you from lights and lasers for a while.
 
-- *Patrol.* Its light is off. It works from rock to rock around the last trace it had of you, ever wider as that trace ages, sending a pulse every 5 to 7 seconds. It is never told where you are. A pulse finds you only if your engine is lit as it passes. Drift, and you are one more rock.
-- *Seek.* It has heard something, so the pulses stop, its searchlight comes on, and it works out where you are from the sound of your engine. If rock blocks its view or it finds nothing, it swings round the flank for another angle. After about 17 seconds without a sound or a glimpse it goes back to patrol and pulses at once.
+**Guns** are for inside 20 km. Between 20 and 42 km a hunter has no shot, so it comes in. You hear the barrels spin up for half a second, then get bursts of up to 1.4 seconds, then about a second while they cool. Every round is a real object: it can miss, and it can be dodged. About 30 hits kill you. Rounds smash into rocks without breaking them, and dust does not stop them. The guns lead you by a speed that is about a third of a second out of date, so changing course makes them miss. They keep firing for half a second at the place where they lost you.
 
-And two senses:
+**What tends to work.** Against a torpedo, burn hard across its path. Against guns, get behind a rock, then keep going. Against the light, be behind something before it comes round. Then go cold.
 
-- *Hearing.* Your pulse always gives you away. Your engine does too if it is loud enough for the distance, and the longer and harder you burn, the tighter it searches. Go quiet and its idea of where you are falls apart again.
-- *Sight* is one tight laser cone, about 8 degrees wide with a 105 km reach. It sweeps the beam like a searchlight across the place it last heard something, and wider as that goes stale. You hear it buzz, rising as the beam swings your way. Rocks and nuclear haze stop it.
+## What the hunters know, and every thumb on the scale
 
-If the light touches you, you are seen, however cold and quiet you are. The cone is replaced by a single line to you, the buzz peaks, and a torpedo leaves about 0.6 seconds later. Put a rock between you for a second to break the lock, and it goes back to searching around that spot. It can have two torpedoes in the air, and it may shoot the rock you are behind. Within 10 km it notices you without the beam.
+No hunter reads your position and acts on it, except through the senses above. This is everything else: each place where the game tells a hunter something, rounds something off, or helps one side.
 
-**Nukes** have momentum too. They swing round and burn like a ship, with a thruster about half as strong again as yours at full, and they lead your turns, so flying in circles is no defence. The hunter's laser on you is what guides them. Break the lock and they fly to the spot where they last had you and go off there, unless the laser finds you again first. If your engine is still loud, the hunter keeps moving that spot to where it hears you, so go quiet as well. One fired at the rock you are behind only flies to the rock. About a second from impact they commit, and you hear the countdown. After that, breaking the lock is too late. They also go off when they run out of fuel.
+**Helps the hunters**
 
-- Inside 4.5 km with nothing in between, you die.
-- A shock front rolls outward, breaking rocks, throwing others and leaving them red hot.
-- Splinters wear down your hull, which repairs slowly.
-- The glowing haze blocks sensors, and its flash hides your engine for a few seconds. That is your way out.
+- A hunter arrives about 85 km from where you really are, in a random direction. It is not told where you are, but it does start in the right part of the field.
+- One that has lost you leaves: after 17 quiet seconds if it is more than 275 km away, or after three quiet minutes if it is more than 120 km away. A new one arrives 17 seconds later, again about 85 km from where you really are.
+- When one hears you, the game takes your true place and speed and adds an error. The fainter the sound, the bigger the error. A real listener could not tell your speed so easily.
+- Light on you shows it your exact place and speed. So does a lock.
+- A rock has to hide you for about a third of a second before a lock breaks.
+- Hunters within 175 km of each other share what they know every 2 seconds, with an error of about 4.5 km.
+- They never run out of torpedoes or rounds.
+
+**Helps you**
+
+- You start each life with one free ping, and the box answers it. No hunter is there yet.
+- Time slows to about a third while you hold or turn the view. Hunters slow down too.
+- Your hull repairs itself when nothing has hit you for a few seconds.
+- The field is cleared and you are moved clear of rocks when you restart.
+- Your ping marks the direction of every hunter within 190 km on your sphere, even through rock. You see the ship itself only with a clear view.
+- The box answers only you. Hunters do not hear it until it cries out.
+- A nuke going off close to where a hunter thinks you are makes it lose its lock and hold fire for a few seconds.
+- The box and the marker are always placed in open space, near a rock to hide behind.
+
+**Plain fudges**
+
+- Everything happens 3.6 times faster than real time, and you can hear things in a vacuum.
+- A round checks for rocks when it is fired, so a rock that moves into its way afterwards does not stop it.
+
+If you find something that is not on this list, it is a bug.
 
 ## Getting started
 
@@ -114,7 +141,9 @@ index.html            Built page, served by GitHub Pages. Do not edit by hand
 src/
   main.js             Rendering, input, sound, scanning and the frame loop
   sim.js              Physics: ships, rocks, torpedoes, blasts, heat, line of sight, G
-  enemy.js            The hunter: what it senses, decides and does
+  enemy.js            The hunters: what they sense, decide and do
+  guns.js             Their point defence guns, and every round in flight
+  mission.js          The box, the drop, and how the runs get harder
   page.html           Page shell that the build fills in
 tools/
   build.mjs           Bundles src/ into index.html
@@ -124,13 +153,13 @@ tests/
   run.py              The headset tests
 ```
 
-`sim.js` and `enemy.js` never touch the screen, so whole fights can run in Node. They are also the parts worth carrying over to another engine.
+Everything but `main.js` stays off the screen, so whole fights can run in Node. They are also the parts worth carrying over to another engine.
 
 ## How it works
 
 **Units.** One unit is 250 m. The simulation runs 3.6 times faster than real time, so the constants in `sim.js` are in simulation seconds.
 
-**Several hunters.** `w.foes` holds them all, each with its own senses, beliefs, searchlight, laser and torpedoes, and they tell each other nothing. `w.want` is how many there should be, and `arrive(w)` adds one. `w.foe` is only a shortcut to the one that matters most to you right now. Add `?hunters=3` to the address to try it (up to 6).
+**Several hunters.** `w.foes` holds them all, each with its own senses, beliefs, searchlight, laser, guns and torpedoes. `w.want` is how many there should be, and `arrive(w)` adds one. `w.foe` is only a shortcut to the one that matters most to you right now. Add `?hunters=3` to the address to try it (up to 6).
 
 **The state** is one plain object, `w`: your ship `w.s`, the hunter `w.foe`, torpedoes `w.ts`, rocks `w.rocks`, moving rocks `w.loose`, splinters `w.shrap` and blast haze `w.clouds`. Each step queues events in `w.ev`, which `main.js` turns into sound, light and vibration.
 
@@ -144,7 +173,7 @@ tests/
 
 `FOE.footsteps: true` in `src/enemy.js` switches on another rule: on patrol the hunter is deaf except as one of its pulses passes over you, so you can move between them.
 
-**The hunter's** two moods are in `prowl()`. The older states in `decide()` only run when `FOE.bold` is off. `track()` is its hearing and its searchlight. `e.est` is where it believes you are, `e.fix` how good its hearing fix is, `e.spread` how widely it searches, `e.look` where the light points and `e.lock` whether it has you.
+**The hunter's** two moods are in `prowl()`. The older states in `decide()` only run when `FOE.bold` is off. `track()` is its hearing and its searchlight. `e.est` is where it believes you are, `e.fix` how good its hearing fix is, `e.ghosts` the 120 places it thinks you could be, `e.look` where the light points and `e.lock` whether it has you.
 
 **Sound** is synthesised with Web Audio. There are no audio files.
 
@@ -159,6 +188,9 @@ tests/
 | G tolerance | `GEE` in `src/sim.js` |
 | Limits on moving rocks and splinters | `LOOSE`, `SHRAP` in `src/sim.js` |
 | Hunter senses, patience and salvo | `FOE` in `src/enemy.js` |
+| Guns | `GUN` in `src/guns.js` |
+| Box distances, winch time, weight | `JOB` in `src/mission.js` |
+| How the runs get harder | `threat` in `src/mission.js` |
 | Scan range, visual range, scan speed | `RANGE`, `EYE`, `FAST` in `src/main.js` |
 
 `FOE.bold: true` is the current hunter, which never hides. Set it to `false` to bring back an earlier one that goes cold, uses cover and has to build a firing solution.
@@ -169,18 +201,13 @@ Simple autopilots fly against the real rules, which is how the balance was set. 
 
 | Command | Answers |
 |---|---|
-| `npm run sim` | How long does each style of flying survive? |
-| `npm run sim:nukes` | What are the odds against one torpedo? |
-| `npm run sim:escape` | Can you slip away after a blast? |
-| `npm run sim:lock` | How quickly does the hunter fire? |
+| `npm run sim` | How often do three kinds of pilot finish the job, and what kills the rest? |
+| `npm run sim:torpedoes` | A hunter has just found you. What works? |
+| `npm run sim:guns` | How deadly are the guns, by distance and flying? |
+| `npm run sim:search` | How fast does it find you after a ping, and does it ever find a ship that stayed quiet? |
 | `npm run sim:physics` | Do repeated blasts stay stable? |
-| `npm run sim:gforce` | How often does G affect your vision? |
 
-Some take several minutes. You can try a setting without editing the source:
-
-```sh
-node tools/sim/nuke-odds.mjs '{"tac":1.2}' '{"tac":2}'
-```
+Some take several minutes. When the balance was last set, the pilots finished run 1 between 5% and 35% of the time, depending on how they flew, and run 3 between 0% and 13%. They play worse than a person in most ways: they do not listen, learn or plan.
 
 ## Headset tests
 
@@ -202,8 +229,7 @@ GitHub Pages serves `index.html` from the `main` branch. Run `npm run build`, co
 
 - Frame rate on a real Quest has not been measured. Press Y to see it.
 - Enemy behaviour is tuned against autopilots, not people.
-- There is no goal yet beyond getting away, and only one hunter at a time.
-- The view turns to follow you under thrust, which some people will find uncomfortable.
+- In the Classic scheme the view turns to follow you under thrust, which some people will find uncomfortable.
 
 ## Built with
 

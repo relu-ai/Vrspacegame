@@ -81,7 +81,7 @@ def headset():
         h.hand('left', -0.3, -0.35, -0.35)
         page.click('#vr')
         page.wait_for_timeout(2500)
-        h.js('G_.w.foeAt=null')  # no hunter until a test asks for one
+        h.js('G_.w.foeAt=null;G_.scheme=0')  # no hunter until a test asks for one
         h.hand('right', 0.25, -0.45, -0.25)
         h.aim('right', 0, -0.5)
         yield h

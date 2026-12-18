@@ -17,7 +17,7 @@ const KM = 0.25,
     eye: 64, // a cold ship can be seen this far
     kick: 6, // torpedo: launch speed
     tw: 1.1, // torpedo: how fast it swings its nose
-    tac: 2.3, // torpedo: thruster. Stronger than yours at full, so it can follow a turn
+    tac: 1.95, // torpedo: thruster. Stronger than yours at full, so it can follow a turn
     fuse: 3.4, // torpedo: commits when this close to impact (sim seconds)
     pass: 18, // torpedo: also commits if it will pass within this
     fuel: 80, // torpedo: burn time, then it goes off
@@ -172,7 +172,7 @@ function clear(w, a, b) {
   return true;
 }
 // how far a ray gets before rock or dust stops it. `loose` is the list of moving rocks worth testing
-function ray(w, a, u, max, loose = w.loose || []) {
+function ray(w, a, u, max, loose = w.loose || [], dust = true) {
   let best = max;
   const test = (k, r) => {
     const e = sub(k.p, a),
@@ -182,7 +182,7 @@ function ray(w, a, u, max, loose = w.loose || []) {
     if (m2 < r * r) best = Math.min(best, Math.max(0, t - Math.sqrt(r * r - m2)));
   };
   for (const k of loose) test(k, k.r);
-  for (const c of w.clouds || []) test(c, haze(w, c) * 0.6);
+  if (dust) for (const c of w.clouds || []) test(c, haze(w, c) * 0.6);
   let last = '';
   for (let t = 0; t < best; t += CELL * 0.45) {
     const c = [0, 1, 2].map((i) => Math.round((a[i] + u[i] * t) / CELL)),
@@ -199,7 +199,7 @@ function ray(w, a, u, max, loose = w.loose || []) {
 // `on: false` switches every G effect off: no narrowing vision, muffled hearing or heavy controls
 const GEE = { on: false, lag: 2, base: 7, limit: 1.2, drain: 2.2, back: 0.7, hold: 0.1, fade: 3.2 };
 const glow = (o, jet, dt) => {
-    const l = Math.min(1, Math.max(L3(o.a) / (o.full || K.sa), (jet || 0) * 0));
+    const l = Math.min(1, Math.max((L3(o.a) * (o.mass ?? 1)) / (o.full || K.sa), (jet || 0) * 0));
     o.glow = o.glow || 0;
     o.glow += (l - o.glow) * (1 - Math.exp(-dt / (l > o.glow ? 5 : 7)));
     o.sig = Math.max(l, o.glow * 0.25);
@@ -216,7 +216,7 @@ const aspect = (o, u) => {
 // turn: angular acceleration from its thrusters. spin: fastest it will let itself rotate. (units and sim seconds)
 const HULLS = {
   you: { size: [0.82, 0.34, 0.2], turn: 1.6, spin: 2.2 },
-  hunter: { size: [7.9, 2.6, 2], main: 0.2, side: 0.055, back: 0.08, turn: 0.012, spin: 0.07, spool: 2.5, top: 8 },
+  hunter: { size: [7.9, 2.6, 2], main: 0.26, side: 0.07, back: 0.09, turn: 0.012, spin: 0.07, spool: 2.2, top: 10 },
 };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 // Rotation as a rigid body. Thrusters speed the turn up, and have to fire the other way in time to stop it on target.
@@ -282,7 +282,7 @@ function helm(o, h, aim, thr, stop, mix, strain = 0, out = false) {
     ang = aim ? Math.acos(Math.max(-1, Math.min(1, dot3(o.nose, aim)))) : 0, // no aim: hold this heading
     H = HULLS.you;
   if (!out) {
-    spin(o, aim, h, H.turn / (1 + strain), H.spin);
+    spin(o, aim, h, H.turn / (1 + strain) / (o.mass ?? 1), H.spin);
     // the pilot slowly rolls back to level
     const u = mad([0, 1, 0], o.nose, -o.nose[1]),
       l = L3(u);
@@ -291,14 +291,14 @@ function helm(o, h, aim, thr, stop, mix, strain = 0, out = false) {
       o.up = mul(q, 1 / (L3(q) || 1));
     }
   }
-  const want = out ? 0 : burn(thr) * Math.max(0, Math.cos(Math.min(1.57, ang))),
+  const want = out ? 0 : (burn(thr) / (o.mass ?? 1)) * Math.max(0, Math.cos(Math.min(1.57, ang))),
     now = L3(o.a);
   o.a = mul(o.nose, want + (now - want) * Math.exp(-h / 0.15));
   if (!want && load < 0.05) o.a = [0, 0, 0];
   o.v = fly(o.v, o.nose, out ? 0 : thr, mix, h);
   if (stop && !out) {
     const V = L3(o.v);
-    o.v = V > 0 ? mul(o.v, Math.max(0, 1 - (K.safe * 1.5 * stop * h) / V)) : o.v;
+    o.v = V > 0 ? mul(o.v, Math.max(0, 1 - (K.safe * (MODES[mix]?.brake ?? 1.5) * stop * h) / V)) : o.v;
   }
 }
 function bounce(w, o) {
@@ -421,7 +421,7 @@ function shatter(w, k, from, power = 1) {
     remove(w, m);
   }
 }
-const FIRE = 18, // lethal fireball radius
+const FIRE = 15, // lethal fireball radius
   BLAST = 100, // how far the shock reaches rocks
   FRONT = 34; // speed of the shock front
 function burst(w, k) {
@@ -682,6 +682,8 @@ function revive(w) {
   w.clouds = [];
   w.wave = null;
   w.shrap = [];
+  w.rounds = [];
+  w.chips = [];
   w.ts = [];
   w.hull = 1;
   w.hits = [];
@@ -948,6 +950,9 @@ function guide(w, dt) {
 }
 // flight model: how much the ship's speed follows its nose. 0 is pure Newton
 const MODES = {
+  // what you fly: you keep every bit of speed you build up. The brakes are cold gas, silent but weak,
+  // so stopping quickly means turning round and burning, which everyone hears
+  True: { grip: 0, drag: 0, cap: 15, brake: 0.55 },
   Real: { grip: 0, drag: 0, cap: 0 },
   Mixed: { grip: 0.4, drag: 0.012, cap: 11 },
   Arcade: { grip: 1.3, drag: 0.09, cap: 9 },
@@ -955,8 +960,8 @@ const MODES = {
 function fly(v, nose, thr, m, dt) {
   const M = MODES[m],
     V = L3(v);
-  if (V < 1e-4 || !M.grip) return v;
-  if (thr > 0.02) {
+  if (V < 1e-4) return v;
+  if (thr > 0.02 && M.grip) {
     const c = dot3(v, nose) / V,
       f = 1 - Math.exp(-M.grip * (0.35 + 0.65 * thr) * dt),
       to = mul(nose, V * Math.min(1, 0.8 * (1 + c)));
@@ -969,6 +974,7 @@ function fly(v, nose, thr, m, dt) {
 }
 
 export {
+  hurt,
   aspect,
   HULLS,
   spin,
