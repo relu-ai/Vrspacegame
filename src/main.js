@@ -29,9 +29,11 @@ import {
   burst,
   fill,
   HULLS,
+  burn,
   aspect,
 } from './sim.js';
-import { arrive, hunt, FOE } from './enemy.js';
+import { arrive, hunt, FOE, carries } from './enemy.js';
+import { autopilot } from './autopilot.js';
 const TAU = Math.PI * 2,
   V = (a) => new T.Vector3(a[0], a[1], a[2]),
   fib = (n) =>
@@ -1379,6 +1381,8 @@ const carry = () => {
   trailAt = -9;
   tt = [];
   thr = stop = 0;
+  held = plan = goal = null;
+  if (scheme) aimAt = [...nose];
   say();
 };
 function torpedo() {
@@ -1552,7 +1556,7 @@ function track() {
         return r;
       };
     if (!o.src.hand) {
-      if (hit(4) && !o.right) dark();
+      if (hit(4)) o.right ? nextScheme() : dark();
       if (hit(5) && !o.right) {
         rate = !rate;
         say();
@@ -1590,14 +1594,97 @@ function drop1(o) {
   o.mode = null;
   pair = null;
 }
+// ---------- ways to fly. A on the right controller goes to the next one
+const SCHEMES = [
+  ['Classic', 'Point to aim, trigger burns'],
+  ['Point and burn', 'Squeeze, then turn your wrist to steer'],
+  ['Draw the burn', 'Half squeeze and pull to plan. Full squeeze burns'],
+  ['Go there', 'Squeeze and pull to place it. Let go to send'],
+  ['Thumbsticks', 'Left stick turns, trigger burns'],
+];
+let scheme = 0,
+  held = null, // the squeeze in progress: where the hand was, and what it is doing
+  plan = null, // Draw the burn: { dir, thr, len, on }
+  goal = null; // Go there: { p, fast, set }
+try {
+  scheme = +(localStorage.getItem('scheme') || 0) % SCHEMES.length || 0;
+} catch {}
+function setScheme(i) {
+  scheme = i;
+  held = plan = goal = neutral = null;
+  aimAt = [...nose];
+  try {
+    localStorage.setItem('scheme', i);
+  } catch {}
+}
+function nextScheme() {
+  setScheme((scheme + 1) % SCHEMES.length);
+  say(...SCHEMES[scheme]);
+  toast = clock + 4;
+  buzz(0.5, 60);
+}
+// a direction or offset in the seat's frame, as the ship's world sees it
+const toSpace = (v) => vt.copy(v).applyQuaternion(qi.copy(tank.quaternion).invert()).toArray();
+function pointAndBurn(o) {
+  // every squeeze starts from where the ship points now, so a still hand flies straight
+  held ??= { from: o.dir.clone(), base: [...nose] };
+  const q = new T.Quaternion().setFromUnitVectors(held.from, o.dir),
+    a = 2 * Math.acos(Math.min(1, Math.abs(q.w))),
+    x = new T.Vector3(q.x, q.y, q.z);
+  const d = new T.Vector3(...held.base).applyQuaternion(tank.quaternion);
+  if (a > 0.01) d.applyAxisAngle(x.normalize(), Math.min(3, Math.max(0, a - 0.03) * 1.9));
+  steer(d);
+  thr = Math.max(0, (o.trig - 0.06) / 0.94);
+}
+function drawTheBurn(o) {
+  held ??= { from: o.p.clone() };
+  const d = o.p.clone().sub(held.from),
+    len = d.length(),
+    on = len > 0.025 && (o.src.hand || o.trig > (plan?.on ? 0.6 : 0.82));
+  if (on !== !!plan?.on) buzz(on ? 0.7 : 0.25, 40, o);
+  plan = {
+    dir: len > 0.025 ? unit3(toSpace(d)) : (plan?.dir ?? [...nose]),
+    thr: Math.min(1, Math.max(0, (len - 0.025) / 0.2)),
+    len,
+    on,
+  };
+  aimAt = plan.dir;
+  if (on) thr = Math.max(0.08, plan.thr);
+}
+function goThere(o) {
+  held ??= { from: o.p.clone(), peak: 0 };
+  held.peak = Math.max(held.peak, o.src.hand ? 0 : o.trig);
+  const d = o.p.clone().sub(held.from),
+    len = d.length();
+  // a small pull is a short hop, and it grows quickly from there
+  held.p = len > 0.02 ? mad(w.s.p, toSpace(d), 320 * (1 + 6 * len)) : null;
+  const fast = held.peak > 0.9;
+  if (fast && !held.fast) buzz(0.6, 50, o);
+  held.fast = fast;
+}
+function letGo() {
+  if (scheme === 3 && held) {
+    goal = held.p ? { p: held.p, fast: held.fast } : null; // a squeeze without a pull calls it off
+    if (goal) buzz(0.4, 40);
+  }
+  held = plan = null;
+}
 function controls(dt) {
   thr = stop = 0;
+  const R = hands.find((h) => h.right && h.live),
+    squeezed = R && !viewing() && !R.busy && !R.mode && !w.over && R.trig > 0.08;
+  if (scheme && !squeezed) letGo();
   if (viewing()) return;
   for (const o of hands) {
     if (!o.live) continue;
     if (o.right) {
-      if (!o.mode && (neutral || o.trig > 0.03)) wrist(o.dir, dt);
-      if (!o.busy && !o.mode) thr = Math.max(0, (o.trig - 0.06) / 0.94);
+      if (!scheme) {
+        if (!o.mode && (neutral || o.trig > 0.03)) wrist(o.dir, dt);
+        if (!o.busy && !o.mode) thr = Math.max(0, (o.trig - 0.06) / 0.94);
+      } else if (scheme === 4) {
+        if (squeezed) thr = Math.max(0, (o.trig - 0.06) / 0.94);
+      } else if (squeezed) [pointAndBurn, drawTheBurn, goThere][scheme - 1](o);
+      else if (scheme < 3) aimAt = [...nose];
       const ax = o.src.gamepad?.axes || [],
         x = ax[2] || 0,
         y = ax[3] || 0;
@@ -1605,10 +1692,25 @@ function controls(dt) {
         looking = clock;
         turn(new T.Quaternion().setFromEuler(new T.Euler(-y * dt * 1.6, x * dt * 2, 0)), 1);
       }
-    } else if (!o.busy && !o.mode) stop = o.trig;
+    } else {
+      if (!o.busy && !o.mode) stop = o.trig;
+      const ax = o.src.gamepad?.axes || [],
+        x = ax[2] || 0,
+        y = ax[3] || 0,
+        m = Math.hypot(x, y);
+      if (scheme === 4 && m > 0.15) {
+        // stick up is nose up, as you see it
+        const e = new T.Vector3(...aimAt).applyQuaternion(tank.quaternion);
+        e.applyAxisAngle(new T.Vector3(0, 1, 0), -x * m * dt * 1.9);
+        const side = new T.Vector3().crossVectors(e, new T.Vector3(0, 1, 0));
+        if (side.lengthSq() > 0.02 || y * e.y > 0) e.applyAxisAngle(side.normalize(), -y * m * dt * 1.6);
+        steer(e);
+      }
+    }
   }
   if (thr < 0.04) thr = 0;
   if (stop < 0.04) stop = 0;
+  if (goal && stop) goal = null; // your brake always wins
 }
 let pair = null,
   looking = -9;
@@ -1674,6 +1776,75 @@ function forecast(T1, dt) {
     A.push(p);
   }
   return A;
+}
+// how far a burn will be heard, all round: widest behind the exhaust, tightest ahead
+function hush(dir, t, eye) {
+  const far = carries(burn(t) / K.sa),
+    s = cross3(dir, eye);
+  if (L3(s) < 0.05) return;
+  const b = unit3(s); // the outline you see from where you sit
+  let was = null;
+  for (let i = 0; i <= 80; i++) {
+    const g = (i / 80) * TAU,
+      u = mad(mul(dir, Math.cos(g)), b, Math.sin(g)),
+      p = mul(u, Math.min(440, far * aspect({ nose: dir }, u)));
+    if (was && i % 2) ink.add(was, p, WARN, 0.55, 1.2);
+    was = p;
+  }
+}
+// where a burn would take you: the burn itself, then the drift after it
+function preview(dir, t) {
+  const o = {
+      p: [0, 0, 0],
+      v: [...w.s.v],
+      a: [...w.s.a],
+      nose: [...nose],
+      up: [...(w.s.up ?? [0, 1, 0])],
+      om: [...(w.s.om ?? [0, 0, 0])],
+    },
+    h = 0.12;
+  let was = o.p;
+  for (let i = 0; i * h < 24; i++) {
+    const on = i * h < 5.4;
+    helm(o, h, on ? dir : null, on ? t : 0, 0, mix);
+    o.p = mad(o.p, o.v, h);
+    if (i % 3 !== 2) continue;
+    const at = mad(w.s.p, o.p, 1),
+      hit = close.some((k) => L3(sub(at, k.p)) < k.r * 1.04 + 0.4);
+    if (on || i % 6 === 5) ink.add(was, o.p, hit ? RED : on ? INK : PALE, on ? 1 : 0.8, on ? 2 : 1.3);
+    was = o.p;
+    if (hit) {
+      circle(o.p, 2.5, RED);
+      return;
+    }
+  }
+}
+function circle(c, r, col, al = 1, A = [1, 0, 0], B = [0, 0, 1]) {
+  for (let i = 0; i < 24; i++) {
+    const g = (i / 24) * TAU,
+      g2 = ((i + 1) / 24) * TAU;
+    ink.add(
+      mad(mad(c, A, Math.cos(g) * r), B, Math.sin(g) * r),
+      mad(mad(c, A, Math.cos(g2) * r), B, Math.sin(g2) * r),
+      col,
+      al,
+      1.6,
+    );
+  }
+}
+// a place to go: its height over your own level is drawn, because depth alone is hard to judge
+function marker(P, fast, al, eye) {
+  const p = sub(P, w.s.p),
+    f = [p[0], 0, p[2]],
+    c = fast ? WARN : INK,
+    n = 14,
+    X = unit3(cross3(Math.abs(eye[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0], eye)),
+    Y = cross3(eye, X);
+  circle(p, 0.028 / zoom, c, al, X, Y);
+  circle(p, 0.008 / zoom, c, al, X, Y);
+  circle(f, 0.01 / zoom, DIM, al);
+  ink.add(f, p, DIM, al, 1.2);
+  for (let i = 0; i < n; i++) ink.add(mul(p, i / n), mul(p, (i + 0.5) / n), c, al, 1.5);
 }
 function chevrons(d, r, st, n, c, eye) {
   const e = mul(d, 1 / L3(d));
@@ -1770,6 +1941,19 @@ function draw() {
         f = 1 - i / 16;
       ink.add(mul(nose, a), mul(nose, a + 0.006 * k), burning ? WARN : PALE, 0.75 * f, 1);
     }
+  }
+  if (!w.over && plan && plan.len > 0.025) {
+    const L = plan.len / zoom;
+    ink.add([0, 0, 0], mul(plan.dir, L), plan.on ? WARN : INK, 1, 3);
+    chevrons(plan.dir, plan.len, 0.012, plan.on ? 3 : 1, plan.on ? WARN : INK, eye);
+    if (!plan.on) preview(plan.dir, Math.max(0.08, plan.thr));
+    hush(plan.dir, Math.max(0.08, plan.thr), eye);
+  }
+  if (!w.over && scheme === 3) {
+    if (held?.p) {
+      marker(held.p, held.fast, 1, eye);
+      hush(unit3(sub(held.p, w.s.p)), held.fast ? 0.8 : 0.28, eye);
+    } else if (goal) marker(goal.p, goal.fast, 0.7, eye);
   }
   // heat
   for (const h of heats) h.visible = false;
@@ -1900,7 +2084,7 @@ function draw() {
       if (!old) dust.add(mul(u, R), RED, al, 6);
     }
   }
-  if (!w.over && !(w.out > 0)) {
+  if (!w.over && !(w.out > 0) && scheme !== 2 && scheme !== 3) {
     const c = mul(aimAt, 0.62 * k),
       e2 = [aimAt[1] * eye[2] - aimAt[2] * eye[1], aimAt[2] * eye[0] - aimAt[0] * eye[2], aimAt[0] * eye[1] - aimAt[1] * eye[0]],
       l2 = L3(e2),
@@ -2575,8 +2759,17 @@ function frame(now) {
     twoHands();
     controls(dt);
   }
-  follow(dt * Math.max(pace, 0.5), viewing() || clock - looking < 0.35 || (mouse && !mouse.burn) || fingers.size > 1);
+  follow(
+    dt * Math.max(pace, 0.5),
+    viewing() || clock - looking < 0.35 || (xr && scheme > 0) || (mouse && !mouse.burn) || fingers.size > 1,
+  );
   if (!xr) thr = mouse?.burn ? mouse.thr : keyThr;
+  if (goal && !w.over) {
+    const c = autopilot(w, goal);
+    ({ thr, stop } = c);
+    aimAt = c.aim;
+    if (c.done) goal = null;
+  }
   const busy = false,
     look = viewing() || (mouse && !mouse.burn) || fingers.size > 1;
   pace += ((!run || w.over ? 1 : busy ? 0.05 : look ? 0.35 : 1) - pace) * (1 - Math.exp(-dt * (busy || look ? 14 : 5)));
@@ -2591,7 +2784,7 @@ function frame(now) {
         s.nose = nose;
         w.jet = w.out > 0 ? 0 : stop;
         // off the trigger it drifts as it was pointing, so you can look around without turning the ship
-        helm(s, h, thr > 0.02 ? aimAt : null, thr, stop, mix, w.strain * 0.35, false);
+        helm(s, h, thr > 0.02 || scheme === 4 ? aimAt : null, thr, stop, mix, w.strain * 0.35, false);
         nose = s.nose;
       }
       const was = w.faints;
@@ -2868,6 +3061,18 @@ if (location.hash === '#test')
       return mark;
     },
     // the hunter that matters most: is it drawn, and how brightly lit
+    get scheme() {
+      return scheme;
+    },
+    set scheme(i) {
+      setScheme(i);
+    },
+    get goal() {
+      return goal;
+    },
+    get plan() {
+      return plan;
+    },
     get foeVis() {
       return !!crew.find((b) => b.e && b.e === w.foe)?.hull.m.visible;
     },

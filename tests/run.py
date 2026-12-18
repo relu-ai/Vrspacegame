@@ -159,13 +159,13 @@ def patrol_hears_a_loud_engine_at_any_time(h):
 
 def slow_burn_goes_unheard(h):
     h.wait(2000)
-    h.place_hunter(110)
+    h.place_hunter(220)
     h.js('G_.w.foe.look=[0,1,0]')
-    h.button('right', 'trigger', 0.3)
+    h.button('right', 'trigger', 0.2)
     h.wait(4000)
     h.js('G_.w.foe.pinged=G_.w.time-100')
     h.wait(6000)
-    assert h.js('Math.hypot(...G_.w.s.v)') > 0.5, 'it should be moving'
+    assert h.js('Math.hypot(...G_.w.s.v)') > 0.3, 'it should be moving'
     assert h.js('G_.w.foe.state') == 'patrol', h.js('[G_.w.foe.fix,G_.w.s.sig]')
 
 
@@ -177,6 +177,60 @@ def hitting_a_rock_brings_the_hunter(h):
       w.s.p=[k.p[0],k.p[1]+k.r*1.04+1.5,k.p[2]];w.s.v=[0,-5,0]})()""")
     h.until('G_.w.clang', 30)
     h.until("G_.w.foe.state==='seek'", 30)
+
+
+def point_and_burn_steers_from_each_squeeze(h):
+    h.wait(1500)
+    h.press('right', 'a-button')
+    h.until('G_.scheme===1', 10)
+    h.aim('right', 0.5, -0.3)
+    h.js('window.N=[...G_.nose];window.Q=G_.q.join()')
+    h.button('right', 'trigger', 0.5)
+    h.wait(2500)
+    assert h.js('Math.acos(Math.min(1,G_.nose.reduce((a,v,i)=>a+v*N[i],0)))') < 0.02, 'a still hand should fly straight'
+    h.aim('right', 0.1, -0.3)
+    h.until('Math.acos(Math.min(1,G_.nose.reduce((a,v,i)=>a+v*N[i],0)))' + '>.4', 20)
+    assert h.js('G_.q.join()===Q'), 'the view should stay put'
+
+
+def draw_the_burn_plans_then_burns(h):
+    h.wait(1500)
+    h.js('G_.scheme=2')
+    h.hand('right', 0.15, -0.3, -0.3)
+    h.wait(400)
+    h.js('window.N=[...G_.nose]')
+    h.button('right', 'trigger', 0.4)
+    h.wait(500)
+    h.hand('right', 0.25, -0.2, -0.36)
+    h.wait(1500)
+    assert h.js('G_.plan.len>.1&&!G_.plan.on&&G_.thr===0') and h.js('Math.acos(Math.min(1,G_.nose.reduce((a,v,i)=>a+v*N[i],0)))') < 0.01, 'planning should not fly'
+    h.shot('draw-the-burn')
+    h.button('right', 'trigger', 1)
+    h.until('G_.plan.on&&G_.thr>.3&&Math.hypot(...G_.w.s.v)>1', 30)
+    h.button('right', 'trigger', 0)
+    h.until('G_.thr===0&&!G_.plan', 10)
+
+
+def go_there_flies_itself_and_stops(h):
+    h.wait(1500)
+    h.js('G_.scheme=3')
+    h.hand('right', 0.15, -0.3, -0.3)
+    h.wait(400)
+    h.button('right', 'trigger', 0.5)
+    h.wait(500)
+    h.hand('right', 0.21, -0.27, -0.35)
+    h.wait(800)
+    h.button('right', 'trigger', 0)
+    h.until('G_.goal', 10)
+    h.js('window.P=[...G_.goal.p]')
+    h.until('!G_.goal', 150)
+    assert h.js('Math.hypot(...P.map((v,i)=>v-G_.w.s.p[i]))') < 5 and not h.js('G_.w.clang')
+
+
+def thumbstick_turns_the_ship(h):
+    h.wait(1500)
+    h.js("G_.scheme=4;window.N=[...G_.nose];XD.controllers.left.updateAxes('thumbstick',1,0)")
+    h.until('Math.acos(Math.min(1,G_.nose.reduce((a,v,i)=>a+v*N[i],0)))' + '>.5', 20)
 
 
 def several_hunters_work_at_once(h):
@@ -223,6 +277,10 @@ TESTS = [
     patrol_hears_a_loud_engine_at_any_time,
     slow_burn_goes_unheard,
     hitting_a_rock_brings_the_hunter,
+    point_and_burn_steers_from_each_squeeze,
+    draw_the_burn_plans_then_burns,
+    go_there_flies_itself_and_stops,
+    thumbstick_turns_the_ship,
     several_hunters_work_at_once,
     hunter_kills_a_noisy_ship_then_you_fly_again,
 ]

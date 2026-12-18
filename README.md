@@ -35,6 +35,16 @@ You win by not dying: break contact, go cold and drift away. Your ship has no we
 | Right thumbstick | Turn the view. Click to recentre |
 | Y | Show frame rate and detail level |
 
+A on the right controller switches between five ways to fly, and remembers your choice. The left trigger always brakes.
+
+| Scheme | How |
+|---|---|
+| Classic | As above. The view turns to follow the ship |
+| Point and burn | Each squeeze starts from where the ship points now. Turn your wrist to steer. The view stays put |
+| Draw the burn | Half squeeze and pull a line out of the ship: its direction and length are the burn. You see where it takes you and how far it will be heard. Squeeze fully to burn, let go to stop |
+| Go there | Squeeze and pull to place a marker, let go to send the ship. A light squeeze goes quietly, a full one goes fast. Squeeze without pulling, or brake, to call it off |
+| Thumbsticks | Left stick turns the ship, right trigger burns, right stick turns the view |
+
 With bare hands, pinch right to fly, left to brake, and both to hold the view. Scanning needs a controller.
 
 ### Flat screen
@@ -51,7 +61,7 @@ The hunter is a much bigger and heavier ship than yours, with weaker engines for
 
 **Being seen**
 
-- *Your engine* gives you away by how hard you burn and which way. A quarter trigger carries about 14 km, half about 40, full about 350. Multiply by 1.7 if your exhaust points straight at the hunter, 0.7 if you are side on, and 0.3 if you are flying at it, because your hull hides the flame. Its pulse picks out a lit engine from twice as far. A rock in the way cuts the range by 40%. Drifting and braking are silent. The same rule decides how easily you see the hunter's engine.
+- *Your engine* gives you away by how hard you burn and which way. Side on, a quarter trigger carries about 27 km, half about 60, full about 350. Multiply by 1.5 if your exhaust points straight at the hunter, and by 0.6 if you are flying at it, because your hull hides the flame. Its pulse picks out a lit engine from half as far again. A rock in the way cuts the range by 40%. Drifting and braking are silent. The same rule for direction decides how easily you see the hunter's engine.
 - *Hitting a rock* rings through the whole field. The harder the knock, the further it carries, from about 60 km for a bump to 275 for a crash, and rocks do not muffle it. Every hunter in range comes to look.
 - *Active scanning.* A pulse maps the rocks out to about 117 km and can be heard for a long way, even round rocks. It gives the hunter a good idea of where you are.
 - *Passive listening* is always on. When a pulse from the hunter reaches you, you hear it, quieter the further away it is, and a mark on your sphere shows where it came from.
@@ -76,7 +86,7 @@ And two senses:
 - *Hearing.* Your pulse always gives you away. Your engine does too if it is loud enough for the distance, and the longer and harder you burn, the tighter it searches. Go quiet and its idea of where you are falls apart again.
 - *Sight* is one tight laser cone, about 8 degrees wide with a 105 km reach. It sweeps the beam like a searchlight across the place it last heard something, and wider as that goes stale. You hear it buzz, rising as the beam swings your way. Rocks and nuclear haze stop it.
 
-If the light touches you, you are seen, however cold and quiet you are. The cone is replaced by a single line to you, the buzz peaks, and a torpedo leaves about 0.6 seconds later. Put a rock between you for a second to break the lock, and it goes back to searching around that spot. It can have two torpedoes in the air, and it may shoot the rock you are behind. Within 6.5 km it notices you without the beam.
+If the light touches you, you are seen, however cold and quiet you are. The cone is replaced by a single line to you, the buzz peaks, and a torpedo leaves about 0.6 seconds later. Put a rock between you for a second to break the lock, and it goes back to searching around that spot. It can have two torpedoes in the air, and it may shoot the rock you are behind. Within 10 km it notices you without the beam.
 
 **Nukes** have momentum too. They swing round and burn like a ship, with a thruster about half as strong again as yours at full, and they lead your turns, so flying in circles is no defence. The hunter's laser on you is what guides them. Break the lock and they fly to the spot where they last had you and go off there, unless the laser finds you again first. If your engine is still loud, the hunter keeps moving that spot to where it hears you, so go quiet as well. One fired at the rock you are behind only flies to the rock. About a second from impact they commit, and you hear the countdown. After that, breaking the lock is too late. They also go off when they run out of fuel.
 

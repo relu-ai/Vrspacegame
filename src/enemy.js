@@ -41,8 +41,8 @@ const FOE = {
   beat: 21, // sim seconds between its pulses on patrol, give or take a fifth
   wave: 64, // how fast a pulse travels
   window: 1.4, // sim seconds you have to hold still as it passes
-  noise: 1400, // how far a full burn carries. A gentle one carries far less: a quarter trigger about 4% of this
-  echo: 2, // its own pulse picks a lit engine out of the rocks this many times further than it can hear it
+  noise: 1400, // how far a full burn carries. A gentle one carries far less: a quarter trigger about 8% of this
+  echo: 1.5, // its own pulse picks a lit engine out of the rocks this many times further than it can hear it
   clang: 1100, // how far a hard knock against a rock carries
   alarm: 0.35, // how good its idea of where you are must be before it starts a hunt
   muffle: 0.6, // how much of that range is left when a rock is in the way
@@ -53,7 +53,7 @@ const FOE = {
   lose: 90,
   shoot: 0.66,
   ears: 1000, // hears your pulse this far
-  touch: 26, // this close it notices you without the beam
+  touch: 40, // this close, with a clear view, it notices you whatever you do
   scan: 520, // range at which it can shoot, and at which its pulse finds an active ship
   sight: 420, // reach of the searchlight
   half: 0.07, // half-angle of the searchlight, radians
@@ -132,7 +132,7 @@ function hear(w, e, fix) {
   e.q = Math.max(e.q, 0.35);
 }
 // how far an engine carries to it while it hunts
-const carries = (sig) => FOE.noise * Math.pow(sig, 1.5);
+const carries = (sig) => FOE.noise * Math.pow(sig, 1.2);
 function listen(w, e) {
   const q = e.wave;
   if (!q) return;
@@ -727,4 +727,4 @@ function hunter(w, e, dt) {
     c.R = e.R;
   } else c.heat *= Math.exp(-dt / 4);
 }
-export { arrive, hunt, FOE };
+export { carries, arrive, hunt, FOE };

@@ -209,7 +209,7 @@ const glow = (o, jet, dt) => {
 // Staring into the exhaust is worst. Side on it is fainter. From ahead the hull hides it
 const aspect = (o, u) => {
   const c = -dot3(o.nose, u);
-  return c > 0 ? 0.7 + 1.0 * c * c : 0.7 - 0.4 * -c;
+  return c > 0 ? 1 + 0.5 * c * c : 1 - 0.4 * -c;
 };
 // ---------- hulls. Each ship is a solid box with mass, and everything below follows from these numbers.
 // size: length, width, height. main, side, back: acceleration along the nose, sideways and in reverse.
