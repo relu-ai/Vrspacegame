@@ -25,10 +25,10 @@ const RANGES = [40, 80, 160, 320],
   SYSTEMS = ['pumps', 'reactor', 'gyro', 'sensors', 'drive'],
   // the hole: a ring of boulders with a clear tunnel through it, and people inside who do not ask questions
   HOLE = {
-    ring: 14.4, // from the middle to the middle of each boulder
-    r: 6.6,
-    mouth: 7, // the clear way through
-    catch: 6, // the net inside holds you under this speed (3.6 km a real second). Any faster and you go out of the far side
+    ring: 17, // from the middle to the middle of each boulder
+    r: 7.6,
+    mouth: 9, // the clear way through
+    catch: 11.7, // the net inside holds you under this speed (7 km a real second). Any faster and you go out of the far side
     watch: 220, // its watchers see and hear this far (55 km)
     lane: 270, // how much of the way in has been cleared of rocks
   },
@@ -56,7 +56,11 @@ function create(rnd = Math.random) {
     pitch: 0, // the same, up and down
     climb: 0,
     glow: 0, // how hot you look from outside
-    view: 'ear', // what the camera follows: your ear, your nose, or the way you are really going
+    assist: true, // the stabiliser: the ship goes where the nose points, at the speed on the lever
+    stick: [0, 0],
+    rate: [0, 0],
+    auto: false, // the nose is being swung round to `order`
+    view: 'nose', // what the camera follows: your ear, your nose, or the way you are really going
     zoom: false,
     eye: [0, 0],
     aim: 0, // how good the gun's lead is, 0 to 1
@@ -93,7 +97,7 @@ function fresh(S) {
   S.lure = null;
   revive(w);
   S.home = w.s.p[1];
-  w.s.full = K.sa;
+  w.s.full = 1e9; // noise is set by the engine's power, below, not by how hard you happen to be pushed
   S.hole = null;
   Object.assign(S, {
     heat: 0,
@@ -107,7 +111,10 @@ function fresh(S) {
     course: 0,
     pitch: 0,
     climb: 0,
-    view: 'ear',
+    stick: [0, 0],
+    rate: [0, 0],
+    auto: false,
+    view: 'nose',
     cargo: false,
     track: null,
     armed: false,
@@ -244,23 +251,28 @@ function act(S, name, v) {
     S.silent = v && juice(S);
     say(S.silent ? 'hush' : 'wake');
   } else if (name === 'thr') S.thr = clamp(v, 0, 1);
-  else if (name === 'boost') {
+  else if (name === 'assist') S.assist = v;
+  else if (name === 'stick') {
+    S.stick = v;
+    if (v[0] || v[1]) S.auto = false;
+  } else if (name === 'boost') {
     if (!live(S, 'drive') || S.spool < 0.9 || S.time - S.boostAt < 8) return say('no');
     S.boost = 1.8;
     S.boostAt = S.time;
     say('boost');
-  } else if (name === 'course') S.order = wrap(v);
-  else if (name === 'pitch') S.pitch = clamp(v, -60, 60);
+  } else if (name === 'course') ((S.order = wrap(v)), (S.auto = true));
+  else if (name === 'pitch') ((S.pitch = clamp(v, -70, 70)), (S.auto = true));
   else if (name === 'flip') {
-    S.order = wrap(S.order + 180);
-    S.pitch = -S.pitch;
+    S.order = wrap(S.course + 180);
+    S.pitch = -S.climb;
+    S.auto = true;
     say('flip');
   } else if (name === 'dish') {
     S.dish = wrap(v);
     S.track = null;
     S.view = 'ear';
   } else if (name === 'view') {
-    S.view = S.view === v ? 'ear' : v;
+    S.view = v;
     S.track = null;
   } else if (name === 'zoom') S.zoom = !S.zoom;
   else if (name === 'track') pick(S);
@@ -343,7 +355,7 @@ function markBearing(S) {
   S.ev.push('mark');
 }
 // TRACK takes hold of whatever you are listening to, if the camera has a clear view of it. It will not go looking
-const EAR = 13;
+const EAR = 20;
 function pick(S) {
   const { w } = S;
   if (S.track) return (S.track = null);
@@ -363,43 +375,64 @@ function pick(S) {
   S.aim = 0;
   S.ev.push(S.track ? 'lock' : A.length ? 'blocked' : 'no');
 }
-// ---------- flying. The gyro swings the nose where you point it. The engine pushes along the nose, and nothing else pushes at all.
-// No brakes, no autopilot, nothing dodges for you: to slow down, turn round and burn
-const SILENT = 1 / 3; // the throttle up to this mark stays under what a hunter can hear
-const shove = (t) =>
-  t <= 0.01
-    ? 0
-    : t <= SILENT
-      ? FOE.hush * 0.95 * (t / SILENT)
-      : FOE.hush + (1 - FOE.hush) * Math.pow((t - SILENT) / (1 - SILENT), 1.3);
+// ---------- flying. Take the stick and the nose follows your hand. With the stabiliser on, the ship follows the nose, and the
+// lever is how fast. Switch it off and there is only one engine, pushing along the nose, and everything else is up to you
+const SILENT = 1 / 3, // the lever up to this mark stays under what a hunter can hear
+  QUICK = [5, 11], // speed at that mark, and at the top
+  shove = (t) =>
+    t <= 0.01
+      ? 0
+      : t <= SILENT
+        ? FOE.hush * 0.95 * (t / SILENT)
+        : FOE.hush + (1 - FOE.hush) * Math.pow((t - SILENT) / (1 - SILENT), 1.3),
+  pace = (t) => (t <= SILENT ? (QUICK[0] * t) / SILENT : QUICK[0] + ((QUICK[1] - QUICK[0]) * (t - SILENT)) / (1 - SILENT));
 function helm(S, h) {
   const { w } = S,
     s = w.s,
     power = live(S, 'drive') && S.spool > 0.9;
   if (live(S, 'gyro')) {
-    const d = turnTo(S.course, S.order),
-      u = S.pitch - S.climb,
-      rate = (x, m) => clamp(x * 0.9, -m, m) * h;
-    S.course = wrap(S.course + rate(d, 32));
-    S.climb += rate(u, 24);
+    const k = 1 - Math.exp(-h / 0.35),
+      to = S.auto
+        ? [clamp(turnTo(S.course, S.order) * 0.9, -36, 36), clamp((S.pitch - S.climb) * 0.9, -26, 26)]
+        : [S.stick[0] * Math.abs(S.stick[0]) ** 0.6 * 26, S.stick[1] * Math.abs(S.stick[1]) ** 0.6 * 20];
+    for (const i of [0, 1]) S.rate[i] += (to[i] - S.rate[i]) * k;
+    S.course = wrap(S.course + S.rate[0] * h);
+    S.climb = clamp(S.climb + S.rate[1] * h, -70, 70);
+    if (!S.auto) ((S.order = S.course), (S.pitch = S.climb));
+    else if (Math.abs(turnTo(S.course, S.order)) < 0.4 && Math.abs(S.pitch - S.climb) < 0.4) S.auto = false;
   }
-  const n = ahead(S.course, S.climb);
+  const n = ahead(S.course, S.climb),
+    V = L3(s.v),
+    load = S.cargo ? 0.85 : 1;
   s.nose = n;
   s.up = [0, 1, 0];
   s.om = [0, 0, 0];
   s.mass = 1;
-  S.push = power ? shove(S.thr) : 0;
-  let a = mul(n, (S.push * K.sa) / (S.cargo ? 1.4 : 1));
-  if (S.boost > 0 && power) {
-    S.boost -= h;
-    S.push = 1;
-    a = mul(n, 3.2 / (S.cargo ? 1.25 : 1));
-  }
+  const kick = S.boost > 0 && power;
+  if (S.boost > 0) S.boost -= h;
+  S.push = power ? (kick ? 1 : S.silent && S.assist ? 0 : shove(S.thr)) : 0;
+  let a = [0, 0, 0];
+  if (power && S.assist) {
+    if (S.silent && !kick) {
+      // engine off. You keep the speed you had, and little puffs of cold gas bend it slowly towards the nose
+      const c = V > 0.2 ? dot3(s.v, n) / V : 0;
+      if (c > 0.3 && c < 0.99999) a = mul(sub(mul(n, V), s.v), 0.16);
+    } else {
+      let want = mul(n, kick ? 11.4 : pace(S.thr) * load);
+      // a brush with a rock gets a nudge away from it. Flying straight at one does not
+      const C = S.close;
+      if (C && C.D > C.k.r * 0.6 && C.eta < 6) want = mad(want, C.off, -2.5);
+      const dv = sub(want, s.v),
+        D = L3(dv),
+        // what is left of a boost dies away slowly, if you leave the lever up
+        most = kick ? 5 : V > pace(S.thr) + 0.5 && S.thr > 0.05 && S.time - S.boostAt < 9 ? 0.4 : 1.5;
+      if (D > 0.02) a = mul(dv, Math.min(most, D / 0.5) / D);
+    }
+  } else if (power) a = mul(n, kick ? 3.2 * load : S.push * K.sa * load);
   s.a = mad(a, sub(s.a, a), Math.exp(-h / 0.12));
   if (L3(s.a) < 0.003) s.a = [0, 0, 0];
-  s.retro = S.shooting ? 0.45 : 0; // your own gun is loud
+  s.retro = Math.max(S.push, S.shooting ? 0.45 : 0); // how loud you are
   // the rock you would hit first, if any
-  const V = L3(s.v);
   S.close = null;
   if (V > 0.3) {
     const u = mul(s.v, 1 / V);
@@ -407,8 +440,10 @@ function helm(S, h) {
       const d = sub(k.p, s.p),
         al = dot3(d, u);
       if (al <= 0 || al - k.r > V * 14 + 4) continue;
-      const D = L3(mad(d, u, -al));
-      if (D < k.r * 1.05 + 0.5 && (!S.close || al - k.r < S.close.t)) S.close = { t: al - k.r, D, k, eta: (al - k.r) / V };
+      const q = mad(d, u, -al),
+        D = L3(q);
+      if (D < k.r * 1.05 + 1.2 && (!S.close || al - k.r < S.close.t))
+        S.close = { t: al - k.r, D, k, off: mul(q, 1 / (D || 1)), eta: (al - k.r) / V };
     }
   }
 }
@@ -607,14 +642,16 @@ function cargo(S, dt) {
     R = L3(d);
   H.near = R < HOLE.watch;
   // the watchers want you quiet and cold. If they notice you, everybody does
-  if (H.near && !S.burned && (loud || S.glow > 0.12) && clear(w, w.s.p, mad(H.p, H.ax, H.al > 0 ? 14 : -14))) {
+  if (H.near && !S.burned && (loud || S.glow > 0.2) && clear(w, w.s.p, mad(H.p, H.ax, H.al > 0 ? 14 : -14))) {
     S.notice = (S.notice || 0) + dt;
-    if (S.notice > 1.2) {
+    if (S.notice > 3) {
       S.burned = true;
       S.ev.push('burned');
       for (const e of w.foes) learn(S, e, 0.6);
     }
   } else S.notice = Math.max(0, (S.notice || 0) - dt);
+  // the net reaches a little way out, and draws you to the middle
+  if (Math.abs(H.al) < 45 && H.off < 22 && H.off > 1) w.s.v = mad(w.s.v, mad(d, H.ax, -H.al), (-dt * 0.8) / H.off);
   if (Math.abs(H.al) < 5 && H.off < HOLE.mouth + 1) {
     if (V > HOLE.catch) {
       if (!H.missed) S.ev.push('missed');
@@ -746,8 +783,12 @@ function orders(S) {
           'It is ' + (D / 4).toFixed(1) + ' KM off.',
         ]);
       if (!S.fix.sure && D < 60) return o('NOTHING HERE?', ['The lines were rough.', 'PING again.'], 'ping');
-      if (!S.thr && V < 0.5 && !S.boost)
-        return o('GO AND GET IT', ['Turn until green is in', 'the middle of the ball.', 'Then THROTTLE.'], 'course', 'pitch');
+      if (S.assist)
+        return o(
+          'GO AND GET IT',
+          ['Take the STICK. Put the', 'green mark in the middle', 'of the camera.', 'Lever OFF stops you.'],
+          ...(V < 0.5 && !S.thr ? ['stick', 'thr'] : []),
+        );
       return o('ON THE WAY', ['To stop: throttle OFF,', 'FLIP, then burn. Do it', 'before TO STOP = TO GO.']);
     }
     const n = S.lines.filter((l) => l.kind === 'cargo').length;
@@ -767,21 +808,26 @@ function orders(S) {
   if (S.bay) return o('ABOARD', ['Shut the BAY.'], 'bay');
   const H = S.hole,
     far = H.al > HOLE.watch,
-    lane = H.off < 14 && H.al > 0;
+    lane = H.off < 24 && H.al > 0;
   if (H.missed) return o('TOO FAST', ['The net holds you under', (HOLE.catch * 0.6).toFixed(1) + ' KM/S. Go round again.']);
   if (S.burned) return o('THEY SAW YOU', ['Half pay. Get in', 'the hole anyway.', Math.round(L3(sub(S.w.s.p, H.p)) / 4) + ' KM']);
   if (lane && !far)
     return o(
       'IN THE LANE',
       [
-        S.silent ? 'Quiet. Hands off.' : 'RUN SILENT, now.',
+        S.silent ? 'Steer down the hoops.' : 'RUN SILENT, now.',
         'Under ' + (HOLE.catch * 0.6).toFixed(1) + ' KM/S.',
         Math.round(H.al / 4) + ' KM',
       ],
       S.silent ? '' : 'silent',
     );
-  if (lane) return o('LINED UP', ['Nose at the hole. BOOST,', 'then RUN SILENT, and', 'glide in.'], 'boost');
-  return o('THE HOLE', ['Get on the green line,', 'outside ' + HOLE.watch / 4 + ' KM, and stop.', 'Closer, be cold and quiet.']);
+  if (lane) return o('LINED UP', ['Aim down the hoops.', 'BOOST, then RUN SILENT,', 'and glide in.'], 'boost');
+  return o('THE HOLE', [
+    'Fly to the far end of',
+    'the green line, then',
+    'turn down it.',
+    'They watch inside ' + HOLE.watch / 4 + ' KM.',
+  ]);
 }
 export {
   create,

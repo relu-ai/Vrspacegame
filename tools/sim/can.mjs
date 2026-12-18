@@ -9,17 +9,16 @@ const C = await import(`../../${dir}/can/ship.mjs`),
 process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
 const N = +process.argv[2] || 10,
   unit = (a) => mul(a, 1 / (L3(a) || 1));
-// push the ship towards the velocity it wants, the only way it can: point, then burn
+// point the nose the way it wants to go, and set the lever
+const lever = (v) => (v <= 5 ? v / 15 : 1 / 3 + ((v - 5) / 6) * (2 / 3));
 function fly(S, want, most) {
-  const dv = sub(want, S.w.s.v),
-    D = L3(dv);
+  const D = L3(want);
   if (D < 0.12) return C.act(S, 'thr', 0);
-  const b = C.bearing(dv),
-    e = Math.max(-60, Math.min(60, C.lift(dv)));
+  const b = C.bearing(want);
   C.act(S, 'course', b);
-  C.act(S, 'pitch', e);
-  const off = Math.hypot(C.turnTo(S.course, b), S.climb - e);
-  C.act(S, 'thr', off < 12 ? Math.min(most, 0.12 + D * 0.3) : 0);
+  C.act(S, 'pitch', C.lift(want));
+  const off = Math.hypot(C.turnTo(S.course, b), S.climb - C.lift(want));
+  C.act(S, 'thr', off < 35 ? Math.min(most, lever(D)) : 0.1);
 }
 function toward(S, T, top, acc) {
   const s = S.w.s,
@@ -48,7 +47,7 @@ for (const [name, most, top, quiet] of [
   ['never runs silent', 0.6, 8, false],
 ]) {
   const T = [],
-    acc = most < 0.34 ? 0.14 : most < 0.7 ? 0.45 : 0.9,
+    acc = 1,
     A = { done: 0, clean: 0, trips: 0, kill: 0, smash: 0, bump: 0, missed: 0, burned: 0, steam: 0, launch: 0 },
     stuck = {};
   for (let i = 0; i < N; i++) {
@@ -125,7 +124,7 @@ for (const [name, most, top, quiet] of [
         E = mad(H.p, H.ax, 250);
       if (leg === 'line') {
         fly(S, toward(S, E, top, acc), most);
-        if (L3(sub(E, S.w.s.p)) < 9 && L3(S.w.s.v) < 0.6) leg = 'aim';
+        if (L3(sub(E, S.w.s.p)) < 9 && L3(S.w.s.v) < 4) leg = 'aim';
       } else if (leg === 'aim') {
         C.act(S, 'thr', 0);
         const d = sub(H.p, S.w.s.p);
@@ -139,17 +138,16 @@ for (const [name, most, top, quiet] of [
         wait = t + 1.2;
       } else {
         if (quiet && !S.silent && S.heat < 0.9) C.act(S, 'silent', true);
-        const d = sub(H.p, S.w.s.p),
-          v = S.w.s.v;
+        const v = S.w.s.v;
         if (H.al < -12) {
           leg = 'line';
           C.act(S, 'silent', false);
         } else if (L3(v) > 0.5) {
-          // a little quiet trimming
-          const u = unit(v),
-            miss = mad(d, u, -dot3(d, u));
-          if (L3(miss) > 2.5 && H.al > 60) fly(S, mad(v, unit(miss), 0.5), 0.3);
-          else C.act(S, 'thr', 0);
+          // steer down the hoops, a little ahead
+          const g = sub(mad(H.p, H.ax, Math.max(0, H.al - 60)), S.w.s.p);
+          C.act(S, 'course', C.bearing(g));
+          C.act(S, 'pitch', C.lift(g));
+          if (!S.silent) C.act(S, 'thr', 0.33);
         }
       }
     }

@@ -61,18 +61,20 @@ def whole_job(h):
     c.push('ping')
     h.until("G_.S.lines.length>0", 90)
     c.drag('thr', -0.21, 0.1)
-    assert h.js('G_.S.thr') > 0.5, h.js('G_.S.thr')
-    h.until("Math.hypot(...G_.S.w.s.v)>2", 60)
-    before = h.js('G_.S.order')
-    h.js('G_.S.thr=0;G_.S.w.s.p=[0,400,0];for(const r of [...G_.S.w.rocks])r.r=.01')
-    c.pull('flip')
-    assert abs(abs(h.js('G_.S.order') - before) - 180) < 1
-    h.until("Math.abs(G_.S.course-G_.S.order)<2", 60)
-    h.js('window.V0=Math.hypot(...G_.S.w.s.v);window.low0=V0;setInterval(()=>{low0=Math.min(low0,Math.hypot(...G_.S.w.s.v))},8);G_.S.thr=.4')
-    h.until('low0<V0*.4', 60)
-    h.js('G_.S.thr=0')
-    c.drag('pitch', 0, 0.05)
-    assert h.js('G_.S.pitch') > 10
+    h.until("Math.hypot(...G_.S.w.s.v)>3", 60)
+    # take the stick and turn your hand to the right: the nose follows, and so does the ship
+    c.point('stick')
+    h.button('right', 'trigger', 1)
+    h.wait(300)
+    was = h.js('G_.S.course')
+    h.js("""(()=>{const q=XD.controllers.right.quaternion,s=Math.sin(-.2),k=Math.cos(.2),a=[q.x,q.y,q.z,q.w];
+      q.set(k*a[0]+s*a[2],k*a[1]+s*a[3],k*a[2]-s*a[0],k*a[3]-s*a[1])})()""")
+    h.until(f"(G_.S.course-{was}+540)%360-180>40", 60)
+    h.button('right', 'trigger', 0)
+    h.until("Math.abs(G_.S.rate[0])<1", 30)
+    h.until("(()=>{const v=G_.S.w.s.v,n=G_.S.w.s.nose,V=Math.hypot(...v);return V>2&&(v[0]*n[0]+v[1]*n[1]+v[2]*n[2])/V>.97})()", 40)
+    c.drag('thr', 0.1, -0.22)
+    h.until("Math.hypot(...G_.S.w.s.v)<.5", 60)
     # skip the trip
     h.js("(()=>{const S=G_.S,b=S.w.job.box.p;S.w.s.p=[b[0]+9,b[1]+1,b[2]];S.w.s.v=[0,0,0]})()")
     h.until('G_.S.reachable', 60)
@@ -85,7 +87,7 @@ def whole_job(h):
     c.pull('bay', side='left')
     h.js("""(()=>{const S=G_.S,H=S.hole,a=H.ax;S.w.foes=[];S.w.s.p=H.p.map((v,i)=>v+a[i]*228);S.w.s.v=[0,0,0];
       S.order=S.course=(Math.atan2(-a[0],a[2])*57.29578+360)%360;S.pitch=S.climb=0})()""")
-    c.pull('drift')
+    c.pull('nose')
     h.until("G_.orders().use[0]==='boost'", 30)
     c.push('boost')
     h.until("Math.hypot(...G_.S.w.s.v)>3.5", 30)

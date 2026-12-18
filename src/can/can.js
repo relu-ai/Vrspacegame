@@ -373,23 +373,50 @@ tag(L, 'POWER', -0.205, 0.288, 0.016, BONE, 0);
 tag(L, 'CARGO', -0.205, -0.088, 0.016, BONE, 0);
 // right: the helm
 lever('thr', R, -0.165, -0.22, 0.2, 0, 1, () => S.thr, sw('thr'));
-knob('course', R, 0.06, -0.115, 0.042, 'COURSE', () => S.order, sw('course'));
-lever('pitch', R, 0.172, -0.235, -0.085, -60, 60, () => S.pitch, sw('pitch'));
-button('flip', R, 0.06, -0.232, 'FLIP', [0.55, 0.3, 0.05], { size: 0.019, press: (v) => v && act(S, 'flip'), lit: () => 0.15 });
-button('boost', R, -0.05, -0.17, 'BOOST', [0.7, 0.09, 0.04], {
+// the stick. Take hold and point: the nose goes the way your hand goes. Let go and it stops
+{
+  const x = 0.088,
+    y = -0.16;
+  weld.tube(R, x, y, 0.002, 0.052, 0.006, KNOB, 40);
+  weld.tube(R, x, y, 0.006, 0.034, 0.008, [0.05, 0.05, 0.05], 28, 0.026);
+  const b = part(R, x, y, 0.006, (w) => {
+    w.tube(null, 0, 0, 0.03, 0.008, 0.06, STEEL, 12);
+    w.tube(null, 0, 0, 0.078, 0.019, 0.05, [0.12, 0.12, 0.125], 20, 0.016);
+    w.tube(null, 0, 0, 0.104, 0.013, 0.008, REDP, 16);
+  });
+  tag(R, 'STICK', x, y - 0.062);
+  add('stick', R, x, y, 0.066, {
+    ...b,
+    kind: 'stick',
+    down: (c) => {
+      c.from = null;
+      act(S, 'view', 'nose');
+    },
+    up: () => act(S, 'stick', [0, 0]),
+    pose(c, dt) {
+      const k = 1 - Math.exp(-dt * 18);
+      c.sx = (c.sx ?? 0) + (S.stick[0] - (c.sx ?? 0)) * k;
+      c.sy = (c.sy ?? 0) + (S.stick[1] - (c.sy ?? 0)) * k;
+      c.g.quaternion.copy(R.q).multiply(new T.Quaternion().setFromEuler(new T.Euler(-c.sy * 0.45, c.sx * 0.45, 0)));
+    },
+  });
+}
+toggle('assist', R, 0.196, -0.075, 'STEADY', () => S.assist, sw('assist'));
+button('flip', R, -0.055, -0.083, 'FLIP', [0.55, 0.3, 0.05], { size: 0.018, press: (v) => v && act(S, 'flip'), lit: () => 0.15 });
+button('boost', R, -0.052, -0.195, 'BOOST', [0.7, 0.09, 0.04], {
   guard: true,
   size: 0.024,
   press: (v) => v && act(S, 'boost'),
   lit: () => (S.boost > 0 ? 1 : S.time - S.boostAt > 8 && S.spool > 0.9 ? 0.35 : 0),
 });
-tag(R, 'THROTTLE', -0.165, 0.272, 0.016);
+tag(R, 'SPEED', -0.165, 0.272, 0.016);
 for (const [v, t, c] of [
   [0, 'OFF', BONE],
   [SILENT, 'SILENT', [0.5, 0.95, 0.6]],
   [1, 'FULL', [1, 0.42, 0.3]],
 ])
   tag(R, t, -0.134, -0.22 + v * 0.42 + 0.008, 0.0145, c, 0);
-tag(R, 'NOSE', 0.172, -0.037);
+
 // under the sonar: where to listen, and what to say
 knob('dish', F, -0.44, -0.155, 0.034, 'LISTEN', () => S.dish, sw('dish'), 0.6);
 button('bearing', F, -0.34, -0.155, 'MARK', [0.6, 0.36, 0.08], { press: (v) => v && act(S, 'bearing'), lit: () => 0.1 });
@@ -406,17 +433,12 @@ button('sink', F, -0.06, -0.155, 'SINK', [0.5, 0.5, 0.48], {
   lit: () => (S.sinks ? (S.heat > 0.7 ? 0.5 + 0.4 * Math.sin(clock * 9) : 0.2) : 0),
 });
 // under the camera: the gun
-[
-  ['nose', 0.168, 'NOSE'],
-  ['drift', 0.222, 'DRIFT'],
-].forEach(([k, x, t]) =>
-  button(k, F, x, -0.155, t, [0.45, 0.42, 0.36], {
-    size: 0.015,
-    press: (v) => v && act(S, 'view', k),
-    lit: () => (S.view === k ? 0.8 : 0),
-  }),
-);
-button('zoom', F, 0.276, -0.155, 'ZOOM', [0.45, 0.42, 0.36], {
+button('nose', F, 0.2, -0.155, 'NOSE', [0.45, 0.42, 0.36], {
+  size: 0.017,
+  press: (v) => v && act(S, 'view', 'nose'),
+  lit: () => (S.view === 'nose' && !S.track ? 0.8 : 0),
+});
+button('zoom', F, 0.268, -0.155, 'ZOOM', [0.45, 0.42, 0.36], {
   size: 0.015,
   press: (v) => v && act(S, 'zoom'),
   lit: () => (S.zoom ? 0.8 : 0),
@@ -702,6 +724,29 @@ function drawEye() {
       }
     }
   }
+  // off the edge: an arrow says which way to turn
+  const look = S.fix ? sub(S.fix.p, s.p) : S.w.job.state === 'find' ? S.lines.findLast((l) => l.kind === 'cargo')?.u : null;
+  if (look && !S.track && !inn(seenAt(look))) {
+    PV.set(...look)
+      .normalize()
+      .transformDirection(eyeCam.matrixWorldInverse);
+    const m = Math.hypot(PV.x, PV.y) || 1,
+      a = [PV.x / m, PV.y / m],
+      e = Math.min((w / 2 - 0.018) / Math.abs(a[0] || 1e-6), (h / 2 - 0.026) / Math.abs(a[1] || 1e-6)),
+      X = x + a[0] * e,
+      Y = y + a[1] * e;
+    for (const g of [-1, 1])
+      line(
+        P,
+        X,
+        Y,
+        X - a[0] * 0.014 - a[1] * g * 0.011,
+        Y - a[1] * 0.014 + a[0] * g * 0.011,
+        GREEN,
+        0.6 + 0.4 * Math.sin(clock * 6),
+        0.0026,
+      );
+  }
   if (S.fix && !S.fix.drop) {
     const q = seenAt(sub(S.fix.p, s.p));
     if (inn(q))
@@ -824,7 +869,7 @@ function drawBall() {
   if (S.track?.kind === 'torpedo') pip(sub(S.track.o.p, s.p), RED, gem, (clock * 5) % 1 < 0.7 ? 1 : 0.2);
   if (V > 0.15) {
     pip(s.v, HOT, ring);
-    pip(mul(s.v, -1), HOT, cross, 0.85);
+    if (!S.assist) pip(mul(s.v, -1), HOT, cross, 0.85);
   }
   // the nose
   for (const m of [-1, 1]) {
@@ -835,7 +880,7 @@ function drawBall() {
     B0 = y - h / 2 + 0.023,
     l = x - w / 2 + 0.009,
     rr = x + w / 2 - 0.009,
-    stop = ((V * V) / (2 * PH.sa) / 4) * (S.cargo ? 1.4 : 1),
+    stop = ((V * V) / (2 * (S.assist ? 1.5 : PH.sa)) / 4) * (S.cargo ? 1.4 : 1),
     rng = S.fix ? L3(sub(S.fix.p, s.p)) / 4 : null;
   text.write(P, (V * 0.6).toFixed(1), l, T0, 0.024, HOT, 1);
   text.write(P, 'KM/S', l, T0 - 0.024, 0.0135, INK, 0.9);
@@ -1395,6 +1440,21 @@ function release(o) {
 }
 function hold(o) {
   const c = o.grab;
+  if (c?.kind === 'stick') {
+    // how far your hand has turned, and moved, since you took hold
+    const t = [Math.atan2(o.d[0], -o.d[2]), Math.asin(clamp(o.d[1], -1, 1))];
+    c.from ??= { t, p: [...o.p] };
+    const f = (turn, move) => {
+      const v = turn / (22 * DEG) + move / 0.11,
+        a = Math.abs(v);
+      return a < 0.08 ? 0 : Math.sign(v) * Math.min(1, (a - 0.08) / 0.92);
+    };
+    act(S, 'stick', [
+      f(Math.atan2(Math.sin(t[0] - c.from.t[0]), Math.cos(t[0] - c.from.t[0])), o.p[0] - c.from.p[0]),
+      f(t[1] - c.from.t[1], o.p[1] - c.from.p[1]),
+    ]);
+    return;
+  }
   if (!c?.drag) return;
   const m = meet(o, c.P),
     L0 = o.last,

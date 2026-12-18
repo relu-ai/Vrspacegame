@@ -107,20 +107,22 @@ Everything comes down to two things: **noise** and **heat**. The middle screen a
 | Left panel | Battery, then a breaker each for pumps, reactor, gyro, sensors, drive. RUN SILENT. Cargo BAY, CLAMP, REEL |
 | Front, left screen | Listening. Compass bearing across, time down. It says which way a sound is, never how far. Touch a trace, or turn LISTEN, to put your ear and the camera on it. MARK draws that bearing in the tank |
 | Front, middle screen | The job, your noise and heat, and six lamps |
-| Front, right screen | The camera. It follows your ear and finds the height by itself. NOSE and DRIFT point it along the nose, or where you are really going. ZOOM. TRACK takes hold of what you are listening to |
+| Front, right screen | The camera. It looks along the nose while you fly. A green arrow at its edge says which way the target is. Choose a sound on the left and it looks there instead, finding the height by itself. NOSE brings it back. ZOOM. TRACK takes hold of what you are listening to |
 | Table | The tank: solid rocks in a 12 cm deep box, with height lines. An orange band marks where a rock crosses your level. The white line is where you are going, with a tick every ten seconds, and it ends in a red mark at a rock you will hit |
-| Right panel | THROTTLE, COURSE knob, NOSE lever, FLIP, BOOST, and the ball |
+| Right panel | SPEED lever, STICK, FLIP, BOOST, the STEADY switch, and the ball |
 | Overhead | EJECT |
 
-**The ball** shows every direction from where you sit. The middle is your nose, the ring is where you are going, the crossed ring is straight back the way you came, green is the target.
+**The ball** shows every direction from where you sit. The middle is your nose, the ring is where you are going, green is the target.
 
-**Flying.** One engine, pushing along the nose. No brakes, no autopilot, nothing dodges for you. To stop: throttle off, FLIP, burn. FLIP turns your nose round from where it points, not from where you are drifting, so check the ball. The throttle is silent up to the green mark. BOOST is a short hard kick, very loud and very hot.
+**Flying.** Take hold of the STICK and turn or move your hand: the nose goes that way until you bring it back or let go. SPEED is how fast, and silent up to the green mark. With STEADY on, the stabiliser keeps the ship going where the nose points, stops it when the lever is OFF, and nudges it clear of a rock you would only brush. It does not steer, and you can still fly straight into things. FLIP swings the nose half round. BOOST is a short hard kick, very loud and very hot. Switch STEADY off for one engine and real momentum: to stop, lever off, FLIP, burn.
+
+Running silent cuts the engine. You keep the speed you had, and the stick bends your path slowly with cold gas, which nobody hears.
 
 **Heat.** The reactor makes it, and so does burning, boosting and shooting. Radiators throw it out, and any hunter with a clear view can feel that. RUN SILENT shuts the radiators: you almost vanish, and the heat builds inside until the reactor trips and the relief valves give you away. Switching the reactor off stops it building, but leaves you on the battery with no engine. SINK puts your heat into a lump of metal and throws it out of the side, with chaff. You have three.
 
 **The job.** PING and the cargo answers with a direction. Move sideways and ping again: it is roughly where the lines cross. Stop within 3.5 km of it, under 2.4 km/s. BAY open, CLAMP on, hold REEL.
 
-**The hole.** Cargo goes to a tunnel through a ring of boulders. A green line shows the way in. Its watchers notice noise or heat inside 55 km. Reach it unnoticed for full pay. If they notice you, you get half, and every hunter learns roughly where you are. The net inside catches you under 3.6 km/s; faster, and you shoot out of the other side. So: line up outside 55 km, stop, BOOST, RUN SILENT, glide.
+**The hole.** Cargo goes to a tunnel through a ring of boulders. A green line shows the way in. Its watchers notice noise or heat inside 55 km, if it lasts 3 seconds. Reach it unnoticed for full pay. If they notice you, you get half, and every hunter learns roughly where you are. The net draws you to the middle from 11 km out, and catches you under 7 km/s; faster, and you shoot out of the other side. So: line up outside 55 km, BOOST, RUN SILENT, glide.
 
 **Hunters** are not the ones from the main game. They have no light and no laser.
 
@@ -136,7 +138,7 @@ Everything comes down to two things: **noise** and **heat**. The middle screen a
 **Thumbs on the scale**
 
 - In your favour: the lamps for HEARD, SEEN HOT and HAS YOU are always right, even through rock. The noise and heat distances are true. ROCK AHEAD knows about rocks you have not seen yet. Rocks within 19 km find their own way into the tank, and the cargo does, exactly, inside 17 km with a clear view. Until then its direction is out by up to about a degree. The gun hits by chance, which rises with the lead and as the target closes. The way into the hole has been cleared of rocks. A delivery refills sinks, mends 40% of the hull, and adds 200 rounds. On run 1 there is one hunter.
-- Against you: all hunters start out round the cargo. They know it is there, though not where you are. When you take it, any that have not noticed you move to the hole, and from run 2 another waits there. Nothing mends itself between deliveries. Cargo makes you 40% heavier. Damage trips breakers.
+- Against you: all hunters start out round the cargo. They know it is there, though not where you are. When you take it, any that have not noticed you move to the hole, and from run 2 another waits there. Nothing mends itself between deliveries. Cargo makes you 15% slower. Damage trips breakers.
 - Neither: hunters always know where rocks are. The hole's ring cannot be moved by blasts.
 
 **Money.** Run 1 pays 100, run 2 pays 200, and so on, with up to four hunters. Eject and you keep it. Die and you lose it all and start again at run 1.
