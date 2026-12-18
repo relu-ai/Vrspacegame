@@ -16,10 +16,10 @@ const KM = 0.25,
     heard: 760, // pulses can be heard, and active ships found, this far
     eye: 64, // a cold ship can be seen this far
     kick: 6, // torpedo: launch speed
-    tw: 0.85, // torpedo: how fast it swings its nose
-    tac: 1.5, // torpedo: thruster, slightly weaker than yours at full
+    tw: 1.1, // torpedo: how fast it swings its nose
+    tac: 2.3, // torpedo: thruster. Stronger than yours at full, so it can follow a turn
     fuse: 3.4, // torpedo: commits when this close to impact (sim seconds)
-    pass: 32, // torpedo: also commits if it will pass within this
+    pass: 18, // torpedo: also commits if it will pass within this
     fuel: 80, // torpedo: burn time, then it goes off
   },
   CELL = 26,
@@ -767,6 +767,8 @@ function step(w, dt) {
       if (k.v) k.v = cap(mad(k.v, n, Math.max(-1, (0.3 * c) / Math.max(1, k.r))), 5);
       if (c < -0.8) {
         w.impact = -c;
+        // hitting a rock rings through the whole field: see `clang` in enemy.js
+        if (!(w.time - w.clang?.at < 1)) w.clang = { at: w.time, loud: Math.min(1, (-c - 0.8) / 6) };
         w.ev.push('bump');
         if (c < -4) hurt(w, Math.min(0.34, (-c - 4) * 0.04), mul(n, -1), 'rock');
       }
@@ -843,8 +845,10 @@ function guide(w, dt) {
     t.rock = null;
   }
   const T = t.rock ? t.rock.p : at,
-    tv = t.rock ? t.rock.v || [0, 0, 0] : t.dumb ? [0, 0, 0] : l.v,
     rr = sub(T, t.p),
+    // with the laser on you it leads your turn as well as your speed, so flying in circles is no defence
+    soon = Math.min(3, L3(rr) / Math.max(4, L3(sub(t.v, s.v)))),
+    tv = t.rock ? t.rock.v || [0, 0, 0] : t.dumb ? [0, 0, 0] : w.sees ? mad(l.v, s.a, 0.5 * soon) : l.v,
     vr = sub(tv, t.v),
     R = L3(rr),
     about = near(w, t.p, 1);
@@ -922,8 +926,12 @@ function guide(w, dt) {
     t.best = 1e9;
   }
   if (t.armed !== undefined) {
+    // it goes off at its closest point. The clock can run over a little if it is still closing in
     t.armed -= dt;
-    if (t.armed <= 0 || (over > 0 && w.time - t.lit > 1)) {
+    const rel = sub(t.v, s.v),
+      left = -dot3(n, rel) / (dot3(rel, rel) || 1e-6),
+      since = w.time - t.lit;
+    if (nigh < FIRE * 0.45 || (over > 0 && since > 0.5) || (t.armed <= 0 && (t.dumb || left <= 0 || left > 1.8 || since > 6.5))) {
       burst(w, null);
       end('spent');
       return;

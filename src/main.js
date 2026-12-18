@@ -1329,8 +1329,12 @@ function event(x) {
   if (x === 'lost') return;
   if (au) {
     if (x === 'bump') {
-      puff(160, 0.35, 1.6);
-      tone(90, 0.18, 0.5, au.vol, 'sine', 45);
+      // the hull rings: the harder the knock, the longer. Every hunter in range hears this too
+      const L = w.clang?.loud ?? 0.3;
+      puff(160, 0.35 + 0.5 * L, 1.6);
+      tone(90, 0.18 + 0.5 * L, 0.5, au.vol, 'sine', 45);
+      tone(208, 0.6 + 1.6 * L, 0.1 + 0.2 * L, au.vol, 'triangle', 196);
+      tone(337, 0.4 + 1.1 * L, 0.05 + 0.12 * L, au.vol, 'triangle', 322);
     }
     if (x === 'hit') {
       puff(240, 1.6, 1.7);

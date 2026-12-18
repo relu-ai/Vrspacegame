@@ -43,6 +43,7 @@ const FOE = {
   window: 1.4, // sim seconds you have to hold still as it passes
   noise: 1400, // how far a full burn carries. A gentle one carries far less: a quarter trigger about 4% of this
   echo: 2, // its own pulse picks a lit engine out of the rocks this many times further than it can hear it
+  clang: 1100, // how far a hard knock against a rock carries
   alarm: 0.35, // how good its idea of where you are must be before it starts a hunt
   muffle: 0.6, // how much of that range is left when a rock is in the way
   start: 340, // arrives about this far away
@@ -96,6 +97,7 @@ function arrive(w, D = FOE.start + (w.rnd() - 0.5) * 70) {
     log: {},
     born: w.time,
     heard1: w.pulsed,
+    heard3: w.clang?.at,
     look: unit(flat(any(r), [0, 1, 0])),
     lock: false,
     light: false,
@@ -173,7 +175,10 @@ function track(w, e, dt) {
     // a faint noise only ever gives it a vague idea. The louder it is for the distance, the surer it gets, and the sooner
     const loud = 1 - R / reach,
       best = (open ? 1 : 0.85) * Math.min(1, 0.2 + 1.3 * loud);
-    if (best > e.fix) hear(w, e, Math.min(best, e.fix + dt * (0.012 + 0.13 * loud)));
+    const fix = e.fix < best ? Math.min(best, e.fix + dt * (0.012 + 0.13 * loud)) : Math.max(best, e.fix - dt / 30);
+    // it keeps listening for as long as you keep making noise
+    if (fix > 0.28 || best > e.fix) hear(w, e, fix);
+    else e.fix = fix;
   } else e.fix = Math.max(0, e.fix - dt / 30);
   listen(w, e);
   // light
@@ -666,6 +671,19 @@ function hunter(w, e, dt) {
       if (!FOE.bold && e.state !== 'tail') go(w, e, 'stalk', 1e9);
     }
   }
+  // you hit a rock. Everyone in range hears it, through anything, and comes to look
+  if (w.clang && w.clang.at !== e.heard3) {
+    e.heard3 = w.clang.at;
+    if (w.time - w.clang.at < 1 && !w.over && !e.lock && e.R < FOE.clang * (0.2 + 0.8 * w.clang.loud))
+      hear(w, e, Math.max(e.fix, 0.5 + 0.35 * w.clang.loud));
+  }
+  // its torpedoes have lost the laser but it can still hear you: it keeps sending them to where the noise is
+  if (!e.sees && e.hears && e.fix > 0.5)
+    for (const t of w.ts || [])
+      if (t.by === e && t.dumb && t.armed === undefined && t.c) {
+        t.c.last = { p: [...e.est.p], v: [0, 0, 0], at: w.time };
+        if (w.t === t) w.last = t.c.last;
+      }
   shaken(w, e);
   if (!w.over) decide(w, e, dt);
   else {

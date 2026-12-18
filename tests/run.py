@@ -169,6 +169,16 @@ def slow_burn_goes_unheard(h):
     assert h.js('G_.w.foe.state') == 'patrol', h.js('[G_.w.foe.fix,G_.w.s.sig]')
 
 
+def hitting_a_rock_brings_the_hunter(h):
+    h.wait(2500)
+    h.place_hunter(300)
+    h.js('G_.w.foe.look=[0,1,0];G_.w.foe.pinged=G_.w.time')
+    h.js("""(()=>{const w=G_.w,k=w.rocks.filter(k=>k.r>5).sort((a,b)=>Math.hypot(...a.p.map((v,i)=>v-w.s.p[i]))-Math.hypot(...b.p.map((v,i)=>v-w.s.p[i])))[0];
+      w.s.p=[k.p[0],k.p[1]+k.r*1.04+1.5,k.p[2]];w.s.v=[0,-5,0]})()""")
+    h.until('G_.w.clang', 30)
+    h.until("G_.w.foe.state==='seek'", 30)
+
+
 def several_hunters_work_at_once(h):
     h.wait(2000)
     h.place_hunter(90, yaw=-0.4)
@@ -212,6 +222,7 @@ TESTS = [
     torpedo_goes_to_your_last_position_when_the_lock_breaks,
     patrol_hears_a_loud_engine_at_any_time,
     slow_burn_goes_unheard,
+    hitting_a_rock_brings_the_hunter,
     several_hunters_work_at_once,
     hunter_kills_a_noisy_ship_then_you_fly_again,
 ]
