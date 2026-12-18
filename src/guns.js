@@ -4,19 +4,20 @@ import { L3, dot3, sub, mad, mul, push, ray, hurt } from './sim.js';
 const unit = (a) => mul(a, 1 / (L3(a) || 1)),
   cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const GUN = {
-  range: 80, // opens up inside this (20 km). Beyond it, torpedoes
-  speed: 28, // how fast a round flies, so you have up to three quarters of a second to not be there
+  range: 165, // opens up inside this (41 km). Beyond it, torpedoes
+  speed: 28, // how fast a round flies, so from 40 km you have a second and a half to not be there
   rate: 20, // rounds per sim second, about 70 in a real one
   wind: 1.8, // the barrels spin up first. You hear it
   burst: 5, // longest burst
   rest: 3.4, // then they cool
-  spread: 0.034, // how far rounds scatter, radians
+  spread: 0.013, // how far rounds scatter once a burst has settled, radians
+  walk: 3, // a burst starts this many times wider and walks in on you over its first half second or so
   slew: 0.5, // fastest the barrels swing, radians per sim second
   lag: 1.1, // how long it takes them to notice that you have changed course
   blind: 2.2, // keeps firing this long at where it lost you, so the rock you ducked behind gets hammered
   size: 0.6, // how near a round has to pass to hit you
   hit: 0.032, // damage: about 30 hits kill
-  life: 4.2, // rounds burn out after this
+  life: 16, // nothing slows a round in a vacuum. It flies on until it hits something, or for this long (110 km)
 };
 function gun(w, e, dt) {
   const G = GUN,
@@ -76,7 +77,7 @@ function gun(w, e, dt) {
       from = mad(mad(e.p, e.nose, m * 2.6), mad(mul(up, 1), side, m * 0.4), 1.1),
       to = unit(sub(mark, from)),
       a = w.rnd() * 6.283,
-      k = G.spread * Math.sqrt(w.rnd()),
+      k = G.spread * (1 + (G.walk - 1) * Math.exp(-e.spent / 1.3)) * Math.sqrt(w.rnd()),
       x = unit(cross(to, Math.abs(to[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])),
       y = cross(to, x),
       d = unit(mad(mad(to, x, Math.cos(a) * k), y, Math.sin(a) * k)),

@@ -220,7 +220,7 @@ def thumbstick_turns_the_ship(h):
 
 def several_hunters_work_at_once(h):
     h.wait(2000)
-    h.place_hunter(190, yaw=-0.4)
+    h.place_hunter(200, yaw=-0.4)
     h.js('window.A=G_.w.foe;G_.arrive(G_.w,150);G_.arrive(G_.w,200);window.F=G_.w.foes')
     h.js("for(const e of F)Object.assign(e,{state:'patrol',cool:1e9,tubes:0,pinged:G_.w.time+1e6,look:[0,1,0]})")
     h.wait(1500)
@@ -301,7 +301,7 @@ def the_whole_job(h):
     h.until('G_.w.job.hold>3', 40)
     h.shot('winch')
     h.until("G_.w.job.state==='carry'", 60)
-    assert h.js('G_.w.clang.loud') == 0.5 and h.js('G_.w.s.mass') > 1.5
+    assert h.js('!G_.w.clang') and h.js('G_.w.s.mass') > 1.5
     h.shot('carrying')
     h.js('G_.w.s.p=G_.w.job.drop.p.map((v,i)=>v+(i?0:3));G_.w.s.v=[0,0,0]')
     h.until("G_.w.job.state==='done'", 60)
@@ -313,7 +313,21 @@ def the_whole_job(h):
     assert h.js("G_.w.job.run===2&&G_.w.job.state==='find'&&!G_.w.foes.length&&G_.w.hull===1")
 
 
+def a_light_brake_is_silent_and_a_hard_one_is_heard(h):
+    h.wait(1500)
+    h.js('G_.w.s.v=[0,0,-12]')
+    h.button('left', 'trigger', 0.4)
+    h.wait(800)
+    assert h.js('G_.stop>.3&&G_.w.s.sig<.02'), h.js('[G_.stop,G_.w.s.sig]')
+    h.js('G_.w.s.v=[0,0,-14]')
+    h.button('left', 'trigger', 1)
+    h.until('G_.w.s.sig>.2', 10)
+    h.shot('hard-brake')
+    h.until('Math.hypot(...G_.w.s.v)<.2&&G_.w.s.retro===0', 30)
+
+
 TESTS = [
+    a_light_brake_is_silent_and_a_hard_one_is_heard,
     parking_on_the_hunter_gets_you_shot,
     guns_are_stopped_by_rock,
     the_light_takes_a_moment_to_lock,

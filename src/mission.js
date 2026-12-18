@@ -5,11 +5,11 @@ const JOB = {
   far: 460, // and at most this (115 km)
   ears: 560, // it answers a ping from within this (140 km)
   fix: 190, // with a clear line inside this (48 km), the answer shows you exactly where it is
-  grab: 4, // how close you have to be to take it (1 km)
+  grab: 6, // radius of the sphere round the box (1.5 km). Be inside it
   slow: 3, // and how slow, compared with it
   hold: 11, // and for how long: three real seconds to winch it in, or to hand it over. Drift off and the winch runs back
   mass: 1.6, // with the box aboard you are this many times heavier
-  drop: 7, // how close to the drop counts
+  drop: 8, // radius of the sphere at the drop (2 km)
   wave: 64,
 };
 // how the runs get harder: one hunter with one torpedo in the air, then two torpedoes, then another hunter, and so on
@@ -82,8 +82,6 @@ function job(w, dt) {
         j.drop = { p: spot(w, j.box.p, JOB.near, JOB.far) };
         j.tookAt = w.time;
         s.mass = JOB.mass;
-        // it wakes up as you take it, and cries out once. Everything that can hear a hard knock hears this
-        w.clang = { at: w.time, loud: 0.5, p: [...s.p] };
         w.ev.push('taken');
       }
     } else j.hold = Math.max(0, (j.hold || 0) - dt * 2);

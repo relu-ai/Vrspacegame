@@ -226,7 +226,7 @@ function listen(w, e) {
   const D = L3(sub(w.s.p, q.p)),
     past = w.time - q.t - D / FOE.wave;
   if (past < 0) return;
-  const loud = Math.min(1, L3(w.s.a) / K.sa);
+  const loud = Math.min(1, Math.max(L3(w.s.a) / K.sa, w.s.retro || 0));
   if (!FOE.footsteps) {
     // its pulse only finds you if your engine is burning as it passes. A drifting ship is one more rock
     e.wave = null;

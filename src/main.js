@@ -23,6 +23,7 @@ import {
   ray,
   helm,
   brakes,
+  QUIET,
   haze,
   DUST,
   BLAST,
@@ -661,7 +662,7 @@ function Lines(n, parent, clipped) {
     },
   };
 }
-const ink = Lines(2400, tank, true),
+const ink = Lines(4200, tank, true),
   streak = Lines(900, tank, 2),
   hud = Lines(400, scene, false),
   dust = Dots(7000, tank),
@@ -1326,17 +1327,18 @@ function event(x) {
     }
     if (x === 'found') {
       buzz(0.6, 120);
-      if (!w.job.told) tell('There it is', 'Get alongside and hold still');
+      if (!w.job.told) tell('There it is', 'Stop inside the sphere');
       w.job.told = true;
     }
     return;
   }
   if (x === 'taken') {
-    tell('Aboard. It is heavy', 'Everything heard that. Take it to the marker');
-    buzz(1, 300);
+    tell('Aboard. It is heavy', 'Take it to the next sphere');
+    buzz(0.7, 160);
+    // it locks home: only you hear this
     if (au) {
-      tone(300, 1.6, 0.5, au.vol, 'sawtooth', 1300);
-      puff(200, 0.8, 1.2);
+      puff(180, 0.3, 0.9);
+      tone(82, 0.25, 0.4, au.vol, 'sine', 55);
     }
     return;
   }
@@ -1750,7 +1752,11 @@ function controls(dt) {
         turn(new T.Quaternion().setFromEuler(new T.Euler(-y * dt * 1.6, x * dt * 2, 0)), 1);
       }
     } else {
-      if (!o.busy && !o.mode) stop = o.trig;
+      if (!o.busy && !o.mode) {
+        // a tap in the hand as you squeeze past silent
+        if (o.trig > QUIET && stop <= QUIET) buzz(0.5, 35);
+        stop = o.trig;
+      }
       const ax = o.src.gamepad?.axes || [],
         x = ax[2] || 0,
         y = ax[3] || 0,
@@ -1919,15 +1925,15 @@ function circle(c, r, col, al = 1, A = [1, 0, 0], B = [0, 0, 1]) {
   }
 }
 // a place to go: its height over your own level is drawn, because depth alone is hard to judge
-function marker(P, fast, al, eye) {
-  const p = sub(P, w.s.p),
+function marker(P, fast, al, r0) {
+  // the display fades out at its edge, so a far target waits just inside it, in the right direction
+  const p0 = sub(P, w.s.p),
+    p = mul(p0, Math.min(1, 4.2 / zoom / (L3(p0) || 1))),
     f = [p[0], 0, p[2]],
     c = fast ? WARN : INK,
     n = 14,
-    X = unit3(cross3(Math.abs(eye[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0], eye)),
-    Y = cross3(eye, X);
-  circle(p, 0.028 / zoom, c, al, X, Y);
-  circle(p, 0.008 / zoom, c, al, X, Y);
+    r = Math.max(r0, 0.035 / zoom); // never too small to find when zoomed out
+  globe(p, r, w.job, L3(p0) < r0, al);
   circle(f, 0.01 / zoom, DIM, al);
   ink.add(f, p, DIM, al, 1.2);
   for (let i = 0; i < n; i++) ink.add(mul(p, i / n), mul(p, (i + 0.5) / n), c, al, 1.5);
@@ -1965,44 +1971,45 @@ const box = (() => {
   tank.add(m);
   return { m, l, U };
 })();
-// the ring that closes while the winch runs, with a click for every tenth of the way
-function winch(c, r, j, X, Y) {
-  if (!(j.hold > 0)) return;
-  const k = j.hold / JOB.hold;
-  for (let i = 0; i < 40 * k; i++) {
-    const g = (i / 40) * TAU,
-      g2 = ((i + 1) / 40) * TAU;
-    ink.add(
-      mad(mad(c, X, Math.sin(g) * r * 0.86), Y, Math.cos(g) * r * 0.86),
-      mad(mad(c, X, Math.sin(g2) * r * 0.86), Y, Math.cos(g2) * r * 0.86),
-      WARN,
-      1,
-      3,
-    );
+// a target you fly into: a hairline globe at its real size. While you hold still inside, it fills from the bottom up
+function globe(c, r, j, inside, al) {
+  const slow = L3(w.s.v) < JOB.slow,
+    col = inside && !slow ? RED : INK,
+    k = (j.hold || 0) / JOB.hold,
+    F = inside ? 1 : 0.55,
+    x = [1, 0, 0],
+    y = [0, 1, 0],
+    z = [0, 0, 1];
+  circle(c, r, col, al * F, x, y);
+  circle(c, r, col, al * F, z, y);
+  circle(c, r, col, al * F, x, z);
+  circle(c, r, col, al * F * 0.6, [0.707, 0, 0.707], y);
+  circle(c, r, col, al * F * 0.6, [0.707, 0, -0.707], y);
+  for (let i = 0; i < 12; i++) {
+    const h = (i + 0.5) / 6 - 1;
+    if ((i + 0.5) / 12 < k) circle([c[0], c[1] + h * r, c[2]], r * Math.sqrt(1 - h * h), WARN, 1, x, z);
   }
   if ((k * 10) | 0 && ((k * 10) | 0) !== j.click) {
-    j.click = (k * 10) | 0;
     buzz(0.3, 25);
     if (au) puff(900 + 900 * k, 0.05, 0.5, 'bandpass', 3);
   }
+  j.click = (k * 10) | 0;
 }
 function mission(eye) {
   const j = w.job;
   box.m.visible = false;
   if (!j || w.over) return;
-  const X = unit3(cross3(Math.abs(eye[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0], eye)),
-    Y = cross3(eye, X),
-    put = (p, n, glow) => {
-      const A = unit3(cross3(n, Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])),
-        B = cross3(n, A);
-      box.m.visible = true;
-      // prettier-ignore
-      box.m.matrix.set(n[0], A[0], B[0], p[0], n[1], A[1], B[1], p[1], n[2], A[2], B[2], p[2], 0, 0, 0, 1);
-      box.m.matrixWorldNeedsUpdate = true;
-      box.U.uT.value.set(1, 0.62, 0.2).multiplyScalar(0.12 + 0.75 * glow);
-      box.l.material.color.setRGB(1, 0.7, 0.3);
-      box.l.material.opacity = 0.15 + 0.85 * glow;
-    };
+  const put = (p, n, glow) => {
+    const A = unit3(cross3(n, Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])),
+      B = cross3(n, A);
+    box.m.visible = true;
+    // prettier-ignore
+    box.m.matrix.set(n[0], A[0], B[0], p[0], n[1], A[1], B[1], p[1], n[2], A[2], B[2], p[2], 0, 0, 0, 1);
+    box.m.matrixWorldNeedsUpdate = true;
+    box.U.uT.value.set(1, 0.62, 0.2).multiplyScalar(0.12 + 0.75 * glow);
+    box.l.material.color.setRGB(1, 0.7, 0.3);
+    box.l.material.opacity = 0.15 + 0.85 * glow;
+  };
   if (j.state === 'find') {
     const a = j.answer,
       age = a ? (w.time - a.at) / 3.6 : 99,
@@ -2023,21 +2030,14 @@ function mission(eye) {
     if (j.fixAt > 0) {
       const g = Math.max(0, 1 - (w.time - j.fixAt) / 36);
       put(rel, [0.8, 0.1, 0.6], g);
-      marker(j.box.p, false, 0.35 + 0.65 * g, eye);
-      if (D < 22) {
-        const ok = L3(w.s.v) < JOB.slow;
-        circle(rel, JOB.grab, ok ? INK : RED, 0.9, X, Y);
-        winch(rel, JOB.grab, j, X, Y);
-      }
+      marker(j.box.p, false, D < 40 ? 1 : 0.4 + 0.6 * g, JOB.grab);
     }
   } else {
     if (j.state === 'carry') {
       put(mul(nose, -(MYSIZE[0] / 2 + 0.85)), nose, 0.35 + 0.25 * Math.sin(clock * 5));
       const d = sub(j.drop.p, w.s.p),
         D = L3(d);
-      marker(D > 440 ? mad(w.s.p, d, 440 / D) : j.drop.p, false, 1, eye);
-      if (D < 440) circle(d, JOB.drop, L3(w.s.v) < JOB.slow || D > 30 ? INK : RED, 0.8, X, Y);
-      winch(d, JOB.drop, j, X, Y);
+      marker(j.drop.p, false, 1, JOB.drop);
     }
   }
 }
@@ -2048,7 +2048,7 @@ function battle() {
     const p = rel2(b.p),
       u = mul(b.v, 1 / L3(b.v));
     ink.add(mad(p, u, -2.6), p, [1, 0.5, 0.22], 1, 2);
-    ink.add(mad(p, u, -5.5), mad(p, u, -2.6), [0.8, 0.2, 0.08], 0.6, 1.2);
+    if (L3(p) < 120) ink.add(mad(p, u, -5.5), mad(p, u, -2.6), [0.8, 0.2, 0.08], 0.6, 1.2);
   }
   for (const c of w.chips || []) {
     const a = (w.time - c.t) / 3.6;
@@ -2377,7 +2377,13 @@ function draw() {
   if (!w.over && stop)
     for (const m of [0.5, -0.5]) {
       const c = mad(mul(nose, MYSIZE[0] / 2), A, m * MYSIZE[1]);
-      ink.add(c, mad(mad(c, nose, (0.2 + 0.9 * stop) * MYSIZE[0]), A, m * 0.5), PALE, 0.8, 1.4);
+      ink.add(
+        c,
+        mad(mad(c, nose, (0.2 + 0.9 * stop) * MYSIZE[0]), A, m * 0.5),
+        stop > QUIET ? WARN : PALE,
+        0.9,
+        stop > QUIET ? 2.4 : 1.4,
+      );
     }
   if (boom) {
     const u = clock - boom.t,
@@ -2918,8 +2924,8 @@ function hear() {
     hard = Math.max(0, (a - 0.42) / 0.58);
   set(au.eng.g.gain, a > 0.003 ? 0.06 + 0.2 * Math.min(1, a * 1.8) : 0, 0.06);
   set(au.eng.l.frequency, 90 + 520 * Math.min(1, a * 1.6));
-  set(au.kick.g.gain, hard * 0.4, 0.08);
   set(au.jet.g.gain, stop && !w.over && L3(w.s.v) > 0.1 ? 0.28 * stop : 0, 0.04);
+  set(au.kick.g.gain, Math.max(hard * 0.4, (w.s.retro || 0) * 1.3), 0.08);
   set(au.ear.frequency, w.over ? 1200 : w.out > 0 ? 220 : 18000 * Math.pow(0.03, Math.max(0, w.strain - 0.25) / 0.75), 0.1);
   // the listener is your head, the beep sits where the heat is
   const L = c.listener,
@@ -2943,7 +2949,7 @@ function hear() {
     const b = au.brr,
       e = (w.foes || []).filter((e) => e.firing || e.wind > 0).sort((a, q) => a.R - q.R)[0],
       on = e && !w.over,
-      near = on ? 1 / (1 + (e.R / 60) ** 2) : 0,
+      near = on ? 1 / (1 + (e.R / 95) ** 2) : 0,
       turn = on ? Math.min(1, e.wind / GUN.wind) : 0;
     set(b.g.gain, on && e.firing ? 0.25 + 1.15 * near : 0, on && e.firing ? 0.008 : 0.05);
     set(b.f.frequency, on && e.open ? 2600 : 700, 0.05);

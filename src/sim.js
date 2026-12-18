@@ -199,7 +199,7 @@ function ray(w, a, u, max, loose = w.loose || [], dust = true) {
 // `on: false` switches every G effect off: no narrowing vision, muffled hearing or heavy controls
 const GEE = { on: false, lag: 2, base: 7, limit: 1.2, drain: 2.2, back: 0.7, hold: 0.1, fade: 3.2 };
 const glow = (o, jet, dt) => {
-    const l = Math.min(1, Math.max((L3(o.a) * (o.mass ?? 1)) / (o.full || K.sa), (jet || 0) * 0));
+    const l = Math.min(1, Math.max((L3(o.a) * (o.mass ?? 1)) / (o.full || K.sa), o.retro || 0));
     o.glow = o.glow || 0;
     o.glow += (l - o.glow) * (1 - Math.exp(-dt / (l > o.glow ? 5 : 7)));
     o.sig = Math.max(l, o.glow * 0.25);
@@ -278,7 +278,10 @@ function collide(w, o, H) {
 // ---------- the helm: nose swings to the aim, engine pushes along the nose
 const burn = (t) => (t < 0.85 ? (t / 0.85) * K.safe : K.safe + ((t - 0.85) / 0.15) * (K.sa - K.safe));
 // how hard the brakes pull, at full squeeze
-const brakes = (mix) => K.safe * (MODES[mix]?.brake ?? 1.5);
+// up to half a squeeze is cold gas and silent. Past that, hot thrusters join in and can be heard, at most as far as a half burn
+const QUIET = 0.5,
+  retro = (stop) => Math.max(0, (stop - QUIET) / (1 - QUIET)) * 0.25,
+  brakes = (mix) => K.safe * (MODES[mix]?.brake ?? 1.5);
 function helm(o, h, aim, thr, stop, mix, strain = 0, out = false) {
   const load = L3(o.a) / G / GAIN,
     ang = aim ? Math.acos(Math.max(-1, Math.min(1, dot3(o.nose, aim)))) : 0, // no aim: hold this heading
@@ -298,6 +301,7 @@ function helm(o, h, aim, thr, stop, mix, strain = 0, out = false) {
   o.a = mul(o.nose, want + (now - want) * Math.exp(-h / 0.15));
   if (!want && load < 0.05) o.a = [0, 0, 0];
   o.v = fly(o.v, o.nose, out ? 0 : thr, mix, h);
+  o.retro = stop && !out && L3(o.v) > 0.3 ? retro(stop) : 0;
   if (stop && !out) {
     const V = L3(o.v);
     o.v = V > 0 ? mul(o.v, Math.max(0, 1 - (brakes(mix) * stop * h) / V)) : o.v;
@@ -679,6 +683,7 @@ function revive(w) {
   }
   s.v = [0, 0, 0];
   s.a = [0, 0, 0];
+  s.retro = 0;
   s.pv = s.used = s.load = s.om = s.up = null;
   w.debt = w.shock = 0;
   w.clouds = [];
@@ -952,7 +957,7 @@ function guide(w, dt) {
 }
 // flight model: how much the ship's speed follows its nose. 0 is pure Newton
 const MODES = {
-  // what you fly: you keep every bit of speed you build up. The brakes are cold gas: silent, and a bit over half as strong as a full burn
+  // what you fly: you keep every bit of speed you build up. The brakes are a bit over half as strong as a full burn
   True: { grip: 0, drag: 0, cap: 15, brake: 1.4 },
   Real: { grip: 0, drag: 0, cap: 0 },
   Mixed: { grip: 0.4, drag: 0.012, cap: 11 },
@@ -1006,6 +1011,7 @@ export {
   seenFrom,
   burn,
   brakes,
+  QUIET,
   helm,
   bounce,
   fireFrom,
