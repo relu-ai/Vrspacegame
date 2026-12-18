@@ -289,6 +289,11 @@ def the_whole_job(h):
     h.js('G_.w.want=0;G_.w.foeAt=null')
     asked = h.js('G_.w.job.pings')
     assert h.js('G_.w.job.state') == 'find'
+    assert h.js('!G_.w.job.answer&&!G_.w.job.due'), 'no reply to the ping you arrive with'
+    h.until('G_.dim<.02', 200)
+    h.scan()
+    h.until('G_.w.job.answer', 90)
+    h.shot('call')
     h.js("""(()=>{const w=G_.w;w.s.v=[0,0,0];for(let i=0;i<500;i++){const a=i*2.4,y=1-2*((i%25)+.5)/25,r=Math.sqrt(1-y*y),
       P=w.s.p.map((x,k)=>x+[Math.cos(a)*r,y,Math.sin(a)*r][k]*60);if(G_.clear(w,w.s.p,P)){w.job.box.p=P;break}}})()""")
     h.js('G_.w.s.p=G_.w.job.box.p.map((v,i)=>v+(i?0:2));G_.w.s.v=[0,0,0]')

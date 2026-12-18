@@ -1,5 +1,6 @@
 // Bundles src/ into self-contained pages, which is what GitHub Pages serves:
 //   index.html               the game you hold in your hands
+//   tune/index.html          the page for changing the rules
 //   first-person/index.html  the same game from the pilot's seat
 import { build } from 'esbuild';
 import fs from 'node:fs';
@@ -7,12 +8,13 @@ import fs from 'node:fs';
 const font = fs
   .readFileSync('node_modules/@fontsource/share-tech-mono/files/share-tech-mono-latin-400-normal.woff2')
   .toString('base64');
-for (const [out, first] of [
+for (const [out, first, from = 'src/main.js', html = 'src/page.html'] of [
   ['index.html', false],
   ['first-person/index.html', true],
+  ['tune/index.html', false, 'src/tuner.js', 'src/tune.html'],
 ]) {
   const result = await build({
-    entryPoints: ['src/main.js'],
+    entryPoints: [from],
     bundle: true,
     minify: true,
     write: false,
@@ -23,11 +25,12 @@ for (const [out, first] of [
   });
   const js = result.outputFiles[0].text.replace(/<\/script/g, '<\\/script');
   let page = fs
-    .readFileSync('src/page.html', 'utf8')
+    .readFileSync(html, 'utf8')
+    .replace('__TUNE__', first ? '../tune/' : 'tune/')
     .replace('__FONT__', () => font)
     .replace('__JS__', () => js);
   if (first) page = page.replace('<title>Torpedo evasion VR</title>', '<title>Torpedo evasion VR: first person</title>');
-  if (first) fs.mkdirSync('first-person', { recursive: true });
+  fs.mkdirSync(out.includes('/') ? out.split('/')[0] : '.', { recursive: true });
   fs.writeFileSync(out, page);
   console.log(`${out}  ${Math.round(page.length / 1024)} KB`);
 }

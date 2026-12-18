@@ -5,21 +5,21 @@ const unit = (a) => mul(a, 1 / (L3(a) || 1)),
   cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const GUN = {
   range: 290, // opens up inside this (72 km). Torpedoes start at 42 km, so there is no distance where it just waits
-  speed: 28, // how fast a round flies, so from 40 km you have a second and a half to not be there, and from 70 km two and a half
+  speed: 44, // how fast a round flies, so from 40 km you have a second to not be there, and from 70 km nearly two
   rate: 20, // rounds per sim second, about 70 in a real one
-  wind: 1.8, // the barrels spin up first. You hear it
+  wind: 1.3, // the barrels spin up first. You hear it
   burst: 5, // longest burst
-  rest: 3.4, // then they cool
-  spread: 0.013, // how far rounds scatter once a burst has settled, radians
+  rest: 2.4, // then they cool
+  spread: 0.011, // how far rounds scatter once a burst has settled, radians
   sure: 110, // the guns are at their best inside this (27 km). Beyond it they scatter more and more
-  loose: 70, // twice the scatter this much further out, three times at twice that, and so on
+  loose: 110, // twice the scatter this much further out, three times at twice that, and so on
   walk: 3, // a burst starts this many times wider and walks in on you over its first half second or so
-  slew: 0.5, // fastest the barrels swing, radians per sim second
-  lag: 1.1, // how long it takes them to notice that you have changed course
+  slew: 0.9, // fastest the barrels swing, radians per sim second
+  lag: 0.7, // how long it takes them to notice that you have changed course
   blind: 2.2, // keeps firing this long at where it lost you, so the rock you ducked behind gets hammered
   size: 0.6, // how near a round has to pass to hit you
-  hit: 0.022, // damage: about 45 hits kill
-  life: 16, // nothing slows a round in a vacuum. It flies on until it hits something, or for this long (110 km)
+  hit: 0.03, // damage: about 33 hits kill
+  life: 16, // nothing slows a round in a vacuum. It flies on until it hits something, or for this long (175 km)
 };
 function gun(w, e, dt) {
   const G = GUN,
@@ -27,6 +27,10 @@ function gun(w, e, dt) {
   if (e.sees) {
     // it leads you by the speed it thinks you have, which is always a little out of date
     e.gv = e.gv && w.time - e.gAt < 1 ? mad(e.gv, sub(s.v, e.gv), 1 - Math.exp(-dt / G.lag)) : [...s.v];
+    // and by how you are speeding up, so running in a straight line is no defence. Changing your mind is
+    const acc = e.gunV && w.time - e.gAt < 0.2 ? mul(sub(s.v, e.gunV), 1 / Math.max(dt, w.time - e.gAt)) : [0, 0, 0];
+    e.gunA = mad(e.gunA ?? [0, 0, 0], sub(acc, e.gunA ?? [0, 0, 0]), 1 - Math.exp(-dt / G.lag));
+    e.gunV = [...s.v];
     e.gp = [...s.p];
     e.gAt = w.time;
   }
@@ -44,9 +48,11 @@ function gun(w, e, dt) {
   }
   const rv = sub(since > 0 ? [0, 0, 0] : e.gv, e.v),
     r = sub(e.gp, e.p);
+  const ga = since > 0 ? [0, 0, 0] : (e.gunA ?? [0, 0, 0]),
+    then = (t) => mad(mad(r, rv, t), ga, 0.5 * t * t);
   let t = L3(r) / G.speed;
-  t = L3(mad(r, rv, t)) / G.speed;
-  const aim = unit(mad(r, rv, t)),
+  for (let i = 0; i < 3; i++) t = L3(then(t)) / G.speed;
+  const aim = unit(then(t)),
     at = (e.gdir ??= e.wind > 0 ? e.gdir : aim),
     g = Math.acos(Math.max(-1, Math.min(1, dot3(at, aim))));
   e.gdir = g < G.slew * dt || g < 1e-4 ? aim : unit(mad(at, sub(aim, at), (G.slew * dt) / g));
@@ -72,7 +78,7 @@ function gun(w, e, dt) {
   const up = e.up ?? [0, 1, 0],
     side = cross(e.nose, up),
     wide = G.spread * (1 + Math.max(0, L3(r) - G.sure) / G.loose),
-    mark = mad(e.p, e.gdir, Math.max(4, L3(mad(r, rv, t)))); // both mounts cross at your distance
+    mark = mad(e.p, e.gdir, Math.max(4, L3(then(t)))); // both mounts cross at your distance
   for (; e.due >= 1; e.due--) {
     e.shot = (e.shot || 0) + 1;
     // two mounts, one at each end, taking turns

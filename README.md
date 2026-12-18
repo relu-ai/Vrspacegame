@@ -12,6 +12,7 @@ It is a prototype, built to find out what makes the idea frightening and fun bef
 - [First person](#first-person)
 - [The rules of the world](#the-rules-of-the-world)
 - [What the hunters know, and every thumb on the scale](#what-the-hunters-know-and-every-thumb-on-the-scale)
+- [Changing the rules](#changing-the-rules)
 - [Getting started](#getting-started)
 - [Project layout](#project-layout)
 - [How it works](#how-it-works)
@@ -25,11 +26,11 @@ It is a prototype, built to find out what makes the idea frightening and fun bef
 
 Somewhere out there is a box. Find it, take it aboard, and carry it to the marker. Your ship has no weapons.
 
-1. **Find it.** The box is small, dark and silent. All that gives it away is a dim green light that blinks, and rocks can hide it. Hunters patrol round it, so their pulses tell you roughly where to look. The sphere round it appears once you are within 10 km.
+1. **Find it.** Ping (X) and the box pings back: a green arc on your sphere shows which way the reply came from, rock or no rock. The further away it is, the longer the reply takes, at most about four seconds. Up close, look for a very dim green light that blinks, and rocks can hide it. Hunters patrol round it, so their pulses tell you roughly where to look. The sphere round it appears once you are within 10 km.
 2. **Take it.** Fly into the sphere round it and stop inside for three seconds while it is winched in. The sphere fills from the bottom up, and turns red if you are moving too fast. Taking it makes no noise anyone else can hear.
 3. **Carry it** to the second sphere and stop inside for three seconds. While a sphere is far off it waits near the edge of your view, in the right direction. With the box aboard your ship is 1.6 times as heavy: slower to speed up, slower to stop and slower to turn.
 
-The hunters start on patrol round the box, within about 30 km of it, and stay there until something gets their attention. Hunters are red, and so is everything they send. Your own ping (X) lights up the rocks and shows you the hunters, but any hunter within 125 km hears it and comes looking. You can win without using it.
+The hunters start on patrol round the box, within about 30 km of it, and stay there until something gets their attention. Hunters are red, and so is everything they send. Your own ping (X) lights up the rocks and shows you the hunters, but any hunter within 125 km hears it and comes looking.
 
 Then there is another box, and it gets harder. Die and you start the same run again with a new box.
 
@@ -117,7 +118,7 @@ On a flat screen: drag to steer, scroll or `W` and `S` for speed, `Q` and `E` to
 
 **Torpedoes** are for beyond 42 km. After the light has you, the laser holds you for under a second and then one leaves. They keep their momentum like a ship, with a thruster slightly stronger than yours, and they lead your turns. The laser is what guides them: break the line and they fly to where they last had you and go off there. If your engine is still loud, the hunter keeps sending them to the noise. A rock stops one. About a second from impact they commit, and you hear the countdown. Inside 3.75 km of the fireball with nothing in between, you die. Further out the shock breaks and throws rocks, splinters wear down your hull, and the haze hides you from lights and lasers for a while.
 
-**Guns** are for inside 72 km, so between 42 and 72 you can get both. They are at their best inside 27 km. At 45 km they scatter twice as widely, and at 70 about three and a half times. You hear the barrels spin up for half a second, then get bursts of up to 1.4 seconds, then about a second while they cool. Each burst starts wide and walks in on you. Every round is a real object: it can miss, and it can be dodged. From 40 km it takes a second and a half to reach you, and close in hardly any time at all. Sit still and they will wear you down. About 45 hits kill you. Rounds smash into rocks without breaking them, and dust does not stop them. The guns lead you by a speed that is about a third of a second out of date, so changing course makes them miss. They keep firing for half a second at the place where they lost you.
+**Guns** are for inside 72 km, so between 42 and 72 you can get both. They are at their best inside 27 km. At 55 km they scatter twice as widely. You hear the barrels spin up for a third of a second, then get bursts of up to 1.4 seconds, then about 0.7 seconds while they cool. Each burst starts wide and walks in on you. Every round is a real object: it can miss, and it can be dodged. From 40 km it takes a second to reach you, and close in hardly any time at all. Sit still and they will kill you, quickly inside 20 km. About 33 hits kill you. Rounds smash into rocks without breaking them, and dust does not stop them. The guns allow for your speed and for how fast you are speeding up, both about a fifth of a second out of date. Running in a straight line does not save you. Changing course does. They keep firing for half a second at the place where they lost you.
 
 **What tends to work.** Against a torpedo, burn hard across its path. Against guns, get behind a rock, then keep going. Against the light, be behind something before it comes round. Then go cold.
 
@@ -137,7 +138,8 @@ No hunter reads your position and acts on it, except through the senses above. T
 
 **Helps you**
 
-- You start each life with one free ping that the hunters do not hear.
+- You start each life with one free ping that the hunters do not hear. The box does not reply to it.
+- Only you can hear the box reply.
 - When you deliver, every hunter disappears and new ones start round the next box.
 - Your brakes are far stronger than they should be, and silent up to half a squeeze, so you can get the ship back under control.
 - Time slows to about a third while you hold or turn the view. Hunters slow down too.
@@ -154,6 +156,16 @@ No hunter reads your position and acts on it, except through the senses above. T
 - A round checks for rocks when it is fired, so a rock that moves into its way afterwards does not stop it.
 
 If you find something that is not on this list, it is a bug.
+
+## Changing the rules
+
+[`/tune/`](https://relu-ai.github.io/Vrspacegame/tune/) has a slider for every number worth playing with: guns, torpedoes, hearing, the searchlight, hunters, your ship and the box. The numbers on this page describe the standard version.
+
+- The game uses whatever is set there, saved or not.
+- Save as many named versions as you like, switch between them, or go back to Standard.
+- Versions live in the browser you made them in. **Copy link** puts one in a link, so you can open it on another device.
+
+To make a version the standard one, change the built-in values listed under [Tuning](#tuning).
 
 ## Getting started
 
@@ -176,6 +188,8 @@ src/
   sim.js              Physics: ships, rocks, torpedoes, blasts, heat, line of sight, G
   enemy.js            The hunters: what they sense, decide and do
   guns.js             Their point defence guns, and every round in flight
+  tune.js             Every tunable number, and saved versions of them
+  tuner.js, tune.html The page for changing them
   cockpit.js          First person flying: stick, lever and flight assist
   mission.js          The box, the drop, and how the runs get harder
   page.html           Page shell that the build fills in

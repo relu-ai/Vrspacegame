@@ -1,6 +1,7 @@
-// The job: find a box by its dim blinking light, get it aboard, and take it to the drop.
+// The job: find a box that pings back when you ping, get it aboard, and take it to the drop.
 import { L3, sub, mad, mul, near } from './sim.js';
 const JOB = {
+  wave: 64, // speed of a ping, units per sim second
   near: 380, // the box is at least this far from you (95 km)
   far: 460, // and at most this (115 km)
   show: 40, // the sphere appears once you are this close (10 km)
@@ -8,10 +9,13 @@ const JOB = {
   slow: 3, // and how slow, compared with it
   hold: 11, // and for how long: three real seconds to winch it in, or to hand it over. Drift off and the winch runs back
   mass: 1.6, // with the box aboard you are this many times heavier
+  first: 1, // hunters on run 1
+  most: 5, // and never more than this
+  lamp: 0.5, // how bright the blinking light is
   drop: 8, // radius of the sphere at the drop (2 km)
 };
 // how the runs get harder: another hunter every second run
-const threat = (run) => ({ hunters: Math.min(5, 1 + (run >> 1)) });
+const threat = (run) => ({ hunters: Math.min(JOB.most, JOB.first + (run >> 1)) });
 const any = (r) => {
   let v;
   do v = [r() * 2 - 1, r() * 2 - 1, r() * 2 - 1];
@@ -38,6 +42,7 @@ function brief(w, run) {
     t0: w.time,
     asked: w.pulsed,
     pings: 0, // yours
+    due: null, // when its reply reaches you
     fixAt: -1e9,
   };
   w.s.mass = 1;
@@ -49,12 +54,21 @@ function job(w, dt) {
   if (!j || w.over) return;
   if (w.pulsed !== j.asked) {
     j.asked = w.pulsed;
-    j.pings++;
+    // the ping you arrive with does not count: it gets no reply
+    if (w.time - j.t0 > 1) {
+      j.pings++;
+      if (j.state === 'find') j.due = w.time + (2 * L3(sub(j.box.p, s.p))) / JOB.wave;
+    }
   }
   if (j.state === 'find') {
     const d = sub(j.box.p, s.p),
       D = L3(d);
-    // it makes no sound. All that gives it away is its light
+    // your ping has to get there and the reply has to get back. All you learn is the direction. Hunters do not hear the reply
+    if (j.due && w.time > j.due) {
+      j.due = null;
+      j.answer = { u: mul(d, 1 / (D || 1)), R: D, at: w.time, rough: 0.02 };
+      w.ev.push('answer');
+    }
     if (D < JOB.show && !(j.fixAt > 0)) {
       j.fixAt = w.time;
       w.ev.push('found');

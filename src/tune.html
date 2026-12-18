@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Torpedo evasion VR: tuning</title>
+<style>@font-face{font-family:"Share Tech Mono";src:url(data:font/woff2;base64,__FONT__) format("woff2")}
+:root{--bg:#05040b;--ink:#ffa543;--soft:#c98a48;--line:#4a2f16;--hot:#ffe0a8;--go:#5cf58a}
+*{box-sizing:border-box}[hidden]{display:none!important}html{background:var(--bg);color:var(--ink);font:17px/1.45 "Share Tech Mono",ui-monospace,monospace;color-scheme:dark;-webkit-text-size-adjust:100%;scroll-padding-top:150px}
+body{margin:0}main,header>div{max-width:760px;margin:0 auto;padding:0 18px}
+header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 0 0}
+.top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.top select{flex:1;min-width:130px}
+button,select,input,.play{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:4px;min-height:46px;padding:0 14px}
+button,.play{cursor:pointer}button:hover,.play:hover{border-color:var(--ink)}select{background:var(--bg)}
+:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+.play{display:inline-flex;align-items:center;text-decoration:none;color:var(--bg);background:var(--ink);border-color:var(--ink)}
+#state{margin:8px 0 0;color:var(--soft);font-size:15px}
+#jump{display:flex;gap:18px;overflow-x:auto;padding-top:4px!important;scrollbar-width:none}#jump a{color:var(--soft);white-space:nowrap;padding:10px 0;text-decoration:none}#jump a:hover{color:var(--ink)}
+h1{font-size:24px;font-weight:400;margin:26px 0 6px}h2{font-size:21px;font-weight:400;color:var(--hot);margin:38px 0 4px}
+p{margin:0;color:var(--soft);max-width:62ch}.bar{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}#as{display:flex;gap:10px;flex:1;min-width:270px}#name{flex:1;min-width:0}
+#url{width:100%;margin-top:10px}#note{min-height:1.5em;margin-top:8px;color:var(--go)}
+.row{display:grid;grid-template-columns:1fr auto;gap:2px 14px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.row label{font-size:18px}.val{display:flex;align-items:center;gap:8px}.val input{width:92px;text-align:right}.unit{color:var(--soft);font-size:15px;max-width:96px}
+.row input[type=range]{grid-column:1/-1;width:100%;padding:0;border:0;accent-color:var(--ink)}.row p{font-size:15px;grid-column:1/-1}.changed p{grid-column:auto}.row .back{justify-self:end;font-size:15px;min-height:40px}
+.changed label,.changed .val input{color:var(--hot)}.changed .val input{border-color:var(--hot)}input[type=number]{appearance:textfield;-moz-appearance:textfield}input::-webkit-inner-spin-button{display:none}
+footer{height:80px}</style></head>
+<body><header><div class="top"><select id="which" aria-label="Version"></select><button id="save" type="button">Save</button><a class="play" href="../">Play</a></div><div><p id="state" role="status"></p></div><div id="jump"></div></header>
+<main><h1>Change the rules</h1><p>The game uses whatever is set here, saved or not. Changes stay in this browser. To play them on the Quest, open this page there, or send yourself a link.</p>
+<div class="bar"><form id="as"><input id="name" maxlength="40" placeholder="Name this version" aria-label="Name this version" autocomplete="off"><button>Save as</button></form><button id="undo" type="button">Undo changes</button><button id="link" type="button">Copy link</button><button id="gone" type="button">Delete version</button></div>
+<input id="url" readonly hidden aria-label="Link"><p id="note" role="status"></p><div id="knobs"></div><footer></footer></main><script>__JS__</script></body></html>

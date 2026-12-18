@@ -20,6 +20,7 @@ const KM = 0.25,
     tac: 2.7, // torpedo: thruster. Stronger than yours at full, so it can follow a turn
     fuse: 3.4, // torpedo: commits when this close to impact (sim seconds)
     pass: 18, // torpedo: also commits if it will pass within this
+    fire: 15, // lethal fireball radius
     fuel: 80, // torpedo: burn time, then it goes off
   },
   CELL = 26,
@@ -427,8 +428,7 @@ function shatter(w, k, from, power = 1) {
     remove(w, m);
   }
 }
-const FIRE = 15, // lethal fireball radius
-  BLAST = 100, // how far the shock reaches rocks
+const BLAST = 100, // how far the shock reaches rocks
   FRONT = 34; // speed of the shock front
 function burst(w, k) {
   const t = w.t,
@@ -451,7 +451,7 @@ function burst(w, k) {
   const d = sub(s.p, P),
     D = L3(d) || 1;
   const bare = clear(w, P, s.p);
-  if (bare && D < FIRE) hurt(w, 2, mul(d, -1 / D), 'flash');
+  if (bare && D < K.fire) hurt(w, 2, mul(d, -1 / D), 'flash');
   if (D < BLAST && bare) {
     s.v = mad(s.v, d, (4.5 * (1 - D / BLAST) ** 2) / D);
     if (s.pv) s.pv = [...s.v];
@@ -940,7 +940,11 @@ function guide(w, dt) {
     const rel = sub(t.v, s.v),
       left = -dot3(n, rel) / (dot3(rel, rel) || 1e-6),
       since = w.time - t.lit;
-    if (nigh < FIRE * 0.45 || (over > 0 && since > 0.5) || (t.armed <= 0 && (t.dumb || left <= 0 || left > 1.8 || since > 6.5))) {
+    if (
+      nigh < K.fire * 0.45 ||
+      (over > 0 && since > 0.5) ||
+      (t.armed <= 0 && (t.dumb || left <= 0 || left > 1.8 || since > 6.5))
+    ) {
       burst(w, null);
       end('spent');
       return;
@@ -1022,7 +1026,6 @@ export {
   DUST,
   GEE,
   BLAST,
-  FIRE,
   burst,
   fill,
 };

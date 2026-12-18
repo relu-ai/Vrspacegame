@@ -38,6 +38,10 @@ import { arrive, hunt, FOE, carries } from './enemy.js';
 import { GUN } from './guns.js';
 import { brief, job, threat, JOB } from './mission.js';
 import { SEAT, pilot, leverFor } from './cockpit.js';
+import { apply, now as tuned } from './tune.js';
+// the numbers you have changed on the tuning page, if any. It can be open in another tab while you play
+apply(tuned().set);
+addEventListener('storage', () => apply(tuned().set));
 // Two games are built from this file: the one you hold in your hands, and (FPV) the one you sit inside
 const FPV = __FPV__;
 const TAU = Math.PI * 2,
@@ -1307,7 +1311,7 @@ function assign(n) {
   w.foes = [];
   w.foe = w.spot = null;
   w.foeAt = w.time + 3;
-  tell('Run ' + n + '. Find the box', 'Look for a dim green light', 7);
+  tell('Run ' + n + '. Find the box', 'Ping, and it pings back', 7);
 }
 function event(x) {
   const t = w.t,
@@ -1318,6 +1322,22 @@ function event(x) {
       puff(2200 + Math.random() * 2600, 0.07, 0.8, 'bandpass', 4);
     }
     buzz(0.45, 22);
+    return;
+  }
+  if (x === 'answer') {
+    const a = w.job.answer,
+      near = 1 - Math.min(1, a.R / 560),
+      out = au?.c.createStereoPanner?.();
+    marks.push({ u: a.u, t: clock, c: GREEN });
+    buzz(0.25, 60);
+    if (out) {
+      vt.fromArray(a.u).applyQuaternion(tank.quaternion);
+      out.pan.value = Math.max(-0.9, Math.min(0.9, vt.x));
+      out.connect(au.vol);
+      // higher and louder the closer you are
+      for (const i of [0, 1])
+        setTimeout(() => au && tone(520 + 700 * near + 180 * i, 0.16, 0.12 + 0.25 * near, out, 'triangle'), i * 130);
+    }
     return;
   }
   if (x === 'found') {
@@ -2043,7 +2063,7 @@ function mission(eye) {
         box.lamp.visible = true;
         box.lamp.position.copy(V(rel)).multiplyScalar(zoom).applyQuaternion(tank.quaternion).add(SHIP);
         box.lamp.scale.setScalar(0.06 + 0.03 * far);
-        box.lamp.material.opacity = 0.9 * Math.sin(Math.PI * on);
+        box.lamp.material.opacity = JOB.lamp * Math.sin(Math.PI * on);
       }
     }
     if (D < JOB.show) globe(rel, JOB.grab, j, D < JOB.grab, Math.min(1, (JOB.show - D) / 8));
@@ -3690,8 +3710,8 @@ btn.onclick = async () => {
     });
     document.body.classList.add('xr');
     flown = false;
-    if (FPV) tell('Run ' + w.job.run + '. Look for a dim green light', 'Grip right to steer, grip left for speed', 12);
-    else tell('Run ' + w.job.run + '. Find the box', 'Look for a dim green light', 8);
+    if (FPV) tell('Run ' + w.job.run + '. Ping, and it pings back', 'Grip right to steer, grip left for speed', 12);
+    else tell('Run ' + w.job.run + '. Find the box', 'Ping, and it pings back', 8);
     await ren.xr.setSession(s);
   } catch (e) {
     note.hidden = false;
@@ -3813,6 +3833,7 @@ if (location.hash === '#test')
     arrive,
     clear,
     FOE,
+    GUN,
     get yoke() {
       return yoke;
     },
