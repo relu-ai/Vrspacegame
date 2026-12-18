@@ -10,6 +10,7 @@ It is a prototype, built to find out what makes the idea frightening and fun bef
 
 - [How to play](#how-to-play)
 - [First person](#first-person)
+- [Tin Can](#tin-can)
 - [The rules of the world](#the-rules-of-the-world)
 - [What the hunters know, and every thumb on the scale](#what-the-hunters-know-and-every-thumb-on-the-scale)
 - [Changing the rules](#changing-the-rules)
@@ -94,6 +95,45 @@ Drag from the ship to fly, drag space to turn, scroll or pinch to zoom, `G` to p
 - Nothing slows time.
 
 On a flat screen: drag to steer, scroll or `W` and `S` for speed, `Q` and `E` to roll, `B` to cut the engine, `Space` to brake, `G` to ping.
+
+## Tin Can
+
+[`/tin-can/`](https://relu-ai.github.io/Vrspacegame/tin-can/) is a separate prototype with no window. You sit in a sealed cabin and know only what the screens say. Every control is a switch, lever, knob, button or touchscreen: point at it or touch it, and pull the trigger. Thumbsticks do nothing. Hold A or X to recentre.
+
+The job is the same: find the cargo by pinging, pick it up, deliver it. The rocks, hunters, guns and torpedoes run on the same code.
+
+| Where | What |
+|---|---|
+| Left panel | Battery, then a breaker for each system: pumps, reactor, gyro, sensors, drive. RUN SILENT. Cargo BAY, CLAMP and REEL |
+| Front, left screen | Listening. Compass bearing across, time down. It says which way a sound is, never how far. Touch it, or turn LISTEN, to aim your ears and the camera. MARK draws that bearing on the plot |
+| Front, middle screen | What to do next, and six warning lamps |
+| Front, right screen | The outside camera, which is also the gunsight. TRACK holds a torpedo, or a hunter. GUN arms it, FIRE shoots |
+| Table | The plot: a box of space a few centimetres deep, seen from above. Touch it to steer there. Rocks with an orange slice cross your level. IN, OUT and HOLD |
+| Right panel | SPEED lever, COURSE knob, LEVEL lever, BRAKE |
+| Overhead | EJECT, under a cover |
+
+**Finding the cargo.** PING, and it answers with a direction only. Move sideways and ping again. Where the two lines cross is where it is, roughly. Hunters hear every ping.
+
+**What it knows that you might call cheating, in your favour**
+
+- The helm dodges rocks by itself. Given time, it rarely hits one. At FLANK it has less time.
+- The middle screen always shows the next step, the control it needs flashes, and it names the panel.
+- The lamps for SPOTLIT, LASER LOCK, TORPEDO and HEARD are never wrong, and the strip lamps beside the screens turn red for the first three. HEARD and TORPEDO work even with a rock in the way.
+- Rocks within 19 km find their own way on to the plot. So does the cargo, exactly, inside 17 km with a clear view.
+- The cargo's direction is wrong by up to about a degree each time, so the crossing is never exact until then.
+- Your gun never hits a hunter. It can only shoot down a torpedo you are tracking inside 27 km with a clear view, and each moment of fire has a chance that rises as it gets closer.
+- Hunters are gentler than in the main game, because your hands are busier: guns reach 42 km, not 72, and do about a third of the damage a round; the searchlight needs 4.5 sim seconds on you, not 2.9; the laser is held 6 before firing, not 2; torpedoes are 34 apart, not 16. Time runs at 2.4 times real, not 3.6.
+
+**What works against you**
+
+- Their hearing is longer: your engine carries 175 km at full burn, not 137, and a ping 140 km, not 125. STOP, CREEP and SLOW are silent.
+- Heat builds with power and thrust. At full heat the reactor trips and the relief valves can be heard.
+- Damage trips breakers. Nothing mends itself. A delivery repairs 40% of the hull, and adds two decoys and 200 rounds.
+- With the cargo aboard you are half as heavy again.
+
+**Running silent** halves the distance at which they notice you up close, makes the searchlight need 8 seconds, and holds you to SLOW. The pumps stop, so you slowly cook. **A decoy** leaves a cloud that blocks light and laser, and a noise that any hunter without a laser on you will go and look at.
+
+**Money.** Run 1 pays 100, run 2 pays 200, and so on, with more hunters as you go, up to four. Eject and you keep it. Die and you lose it all, and start again at run 1. The first hunter starts 12 to 30 km from the cargo, as in the main game.
 
 ## The rules of the world
 
@@ -193,12 +233,18 @@ src/
   cockpit.js          First person flying: stick, lever and flight assist
   mission.js          The box, the drop, and how the runs get harder
   page.html           Page shell that the build fills in
+  can/                Tin Can
+    ship.js           Everything aboard, and its rules. No drawing
+    can.js            The cabin: panels, controls, screens, hands
+    dress.js          Hoses, foil, worn paint, lit keys
+    kit.js, sounds.js Lines, letters and metal. Noises
 tools/
   build.mjs           Bundles src/ into index.html
   sim/                Simulated fights, run in Node with no graphics
 tests/
   harness.py          Emulated Quest 3 in Chromium
   run.py              The headset tests
+  can.py              The same for Tin Can: works every control with a controller
 ```
 
 Everything but `main.js` stays off the screen, so whole fights can run in Node. They are also the parts worth carrying over to another engine.
@@ -253,6 +299,7 @@ Simple autopilots fly against the real rules, which is how the balance was set. 
 | `npm run sim:torpedoes` | A hunter has just found you. What works? |
 | `npm run sim:guns` | How deadly are the guns, by distance and flying? |
 | `npm run sim:search` | How fast does it find you after a ping, and does it ever find a ship that stayed quiet? |
+| `npm run sim:can` | Can Tin Can be finished using only its controls? |
 | `npm run sim:physics` | Do repeated blasts stay stable? |
 
 Some take several minutes. The pilots cannot see, so they are told where the box is whenever they have a clear line to it. They play worse than a person in most ways: they do not listen, learn or plan.

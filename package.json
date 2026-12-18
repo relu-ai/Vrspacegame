@@ -11,6 +11,7 @@
     "sim:torpedoes": "node tools/sim/torpedoes.mjs",
     "sim:guns": "node tools/sim/guns.mjs",
     "sim:search": "node tools/sim/search.mjs",
+    "sim:can": "node tools/sim/can.mjs",
     "sim:physics": "node tools/sim/physics.mjs",
     "test": "python3 tests/run.py"
   },

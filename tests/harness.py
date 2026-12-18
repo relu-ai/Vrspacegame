@@ -81,6 +81,12 @@ def headset(path='index.html'):
         h.hand('left', -0.3, -0.35, -0.35)
         page.click('#vr')
         page.wait_for_timeout(2500)
+        if 'tin-can' in path:
+            yield h
+            assert not h.errors, h.errors
+            browser.close()
+            server.shutdown()
+            return
         h.js('G_.w.foeAt=null;G_.scheme=0')  # no hunter until a test asks for one
         h.hand('right', 0.25, -0.45, -0.25)
         h.aim('right', 0, -0.5)
