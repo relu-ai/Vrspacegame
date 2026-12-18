@@ -22,6 +22,7 @@ import {
   clear,
   ray,
   helm,
+  brakes,
   haze,
   DUST,
   BLAST,
@@ -1825,7 +1826,7 @@ function forecast(T1, dt) {
     v = mad(v, n, acc * dt);
     if (stop) {
       const V = L3(v);
-      v = V > 0 ? mul(v, Math.max(0, 1 - (K.safe * stop * dt) / V)) : v;
+      v = V > 0 ? mul(v, Math.max(0, 1 - (brakes(mix) * stop * dt) / V)) : v;
     }
     p = mad(p, v, dt);
     A.push(p);

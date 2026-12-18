@@ -3,8 +3,8 @@ const KM = 0.25,
   G = 0.00981 / KM,
   GAIN = 4,
   K = {
-    sa: 10 * G * GAIN, // full-trigger acceleration
-    safe: 4 * G * GAIN, // acceleration at 85% trigger
+    sa: 15 * G * GAIN, // full-trigger acceleration
+    safe: 6 * G * GAIN, // acceleration at 85% trigger
     burst: 17,
     out: 8,
     quiet: 0.3 * G,
@@ -17,7 +17,7 @@ const KM = 0.25,
     eye: 64, // a cold ship can be seen this far
     kick: 6, // torpedo: launch speed
     tw: 1.1, // torpedo: how fast it swings its nose
-    tac: 1.95, // torpedo: thruster. Stronger than yours at full, so it can follow a turn
+    tac: 2.7, // torpedo: thruster. Stronger than yours at full, so it can follow a turn
     fuse: 3.4, // torpedo: commits when this close to impact (sim seconds)
     pass: 18, // torpedo: also commits if it will pass within this
     fuel: 80, // torpedo: burn time, then it goes off
@@ -277,6 +277,8 @@ function collide(w, o, H) {
 }
 // ---------- the helm: nose swings to the aim, engine pushes along the nose
 const burn = (t) => (t < 0.85 ? (t / 0.85) * K.safe : K.safe + ((t - 0.85) / 0.15) * (K.sa - K.safe));
+// how hard the brakes pull, at full squeeze
+const brakes = (mix) => K.safe * (MODES[mix]?.brake ?? 1.5);
 function helm(o, h, aim, thr, stop, mix, strain = 0, out = false) {
   const load = L3(o.a) / G / GAIN,
     ang = aim ? Math.acos(Math.max(-1, Math.min(1, dot3(o.nose, aim)))) : 0, // no aim: hold this heading
@@ -298,7 +300,7 @@ function helm(o, h, aim, thr, stop, mix, strain = 0, out = false) {
   o.v = fly(o.v, o.nose, out ? 0 : thr, mix, h);
   if (stop && !out) {
     const V = L3(o.v);
-    o.v = V > 0 ? mul(o.v, Math.max(0, 1 - (K.safe * (MODES[mix]?.brake ?? 1.5) * stop * h) / V)) : o.v;
+    o.v = V > 0 ? mul(o.v, Math.max(0, 1 - (brakes(mix) * stop * h) / V)) : o.v;
   }
 }
 function bounce(w, o) {
@@ -950,9 +952,8 @@ function guide(w, dt) {
 }
 // flight model: how much the ship's speed follows its nose. 0 is pure Newton
 const MODES = {
-  // what you fly: you keep every bit of speed you build up. The brakes are cold gas, silent but weak,
-  // so stopping quickly means turning round and burning, which everyone hears
-  True: { grip: 0, drag: 0, cap: 15, brake: 0.55 },
+  // what you fly: you keep every bit of speed you build up. The brakes are cold gas: silent, and a bit over half as strong as a full burn
+  True: { grip: 0, drag: 0, cap: 15, brake: 1.4 },
   Real: { grip: 0, drag: 0, cap: 0 },
   Mixed: { grip: 0.4, drag: 0.012, cap: 11 },
   Arcade: { grip: 1.3, drag: 0.09, cap: 9 },
@@ -969,7 +970,7 @@ function fly(v, nose, thr, m, dt) {
   }
   let d = thr > 0.02 ? 0 : M.drag;
   const W = L3(v);
-  if (W > M.cap) d += (0.5 * (W - M.cap)) / M.cap;
+  if (W > M.cap) d += (0.75 * (W - M.cap)) / M.cap;
   return d ? mul(v, Math.exp(-d * dt)) : v;
 }
 
@@ -1004,6 +1005,7 @@ export {
   glow,
   seenFrom,
   burn,
+  brakes,
   helm,
   bounce,
   fireFrom,

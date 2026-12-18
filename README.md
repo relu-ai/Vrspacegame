@@ -46,7 +46,7 @@ Then there is another box, and it gets harder. Die and you start the same run ag
 |---|---|
 | Right trigger, half squeeze | Pull a line out of the ship. Its direction is the burn and its length is the power. Nothing happens yet |
 | Right trigger, full squeeze | Burn along the line. Let go to stop burning |
-| Left trigger | Brake with cold gas: silent, but weak. To stop fast, burn backwards |
+| Left trigger | Brake with cold gas: silent. From 9 km/s it stops you in about 2 seconds. Burning backwards is a little quicker, and loud |
 | X | One ping, with a 2.5 second cooldown |
 | Both grips | Hold the view like a ball: turn it, roll it, zoom it |
 | Right thumbstick | Turn the view. Click to recentre |
@@ -84,7 +84,7 @@ Drag from the ship to fly, drag space to turn, scroll or pinch to zoom, `G` to p
 
 **A hunter that has heard something** turns on its light, which takes a second to warm up. The beam is 8 degrees wide and reaches 160 km. It imagines 120 places you could be, drifting the way you might be drifting. It crosses off the ones it can see are empty, and when most of those left are behind rock it flies round to look there. If it runs out of ideas it thinks wider. After 30 seconds with nothing it goes back to patrol.
 
-**Torpedoes** are for beyond 42 km. After the light has you, the laser holds you for under a second and then one leaves. They keep their momentum like a ship, with a thruster about a quarter stronger than yours, and they lead your turns. The laser is what guides them: break the line and they fly to where they last had you and go off there. If your engine is still loud, the hunter keeps sending them to the noise. A rock stops one. About a second from impact they commit, and you hear the countdown. Inside 3.75 km of the fireball with nothing in between, you die. Further out the shock breaks and throws rocks, splinters wear down your hull, and the haze hides you from lights and lasers for a while.
+**Torpedoes** are for beyond 42 km. After the light has you, the laser holds you for under a second and then one leaves. They keep their momentum like a ship, with a thruster slightly stronger than yours, and they lead your turns. The laser is what guides them: break the line and they fly to where they last had you and go off there. If your engine is still loud, the hunter keeps sending them to the noise. A rock stops one. About a second from impact they commit, and you hear the countdown. Inside 3.75 km of the fireball with nothing in between, you die. Further out the shock breaks and throws rocks, splinters wear down your hull, and the haze hides you from lights and lasers for a while.
 
 **Guns** are for inside 20 km. Between 20 and 42 km a hunter has no shot, so it comes in. You hear the barrels spin up for half a second, then get bursts of up to 1.4 seconds, then about a second while they cool. Every round is a real object: it can miss, and it can be dodged. About 30 hits kill you. Rounds smash into rocks without breaking them, and dust does not stop them. The guns lead you by a speed that is about a third of a second out of date, so changing course makes them miss. They keep firing for half a second at the place where they lost you.
 
@@ -107,6 +107,7 @@ No hunter reads your position and acts on it, except through the senses above. T
 **Helps you**
 
 - You start each life with one free ping, and the box answers it. No hunter is there yet.
+- Your brakes are silent and stronger than cold gas could ever be, so you can get the ship back under control.
 - Time slows to about a third while you hold or turn the view. Hunters slow down too.
 - Your hull repairs itself when nothing has hit you for a few seconds.
 - The field is cleared and you are moved clear of rocks when you restart.
@@ -207,7 +208,7 @@ Simple autopilots fly against the real rules, which is how the balance was set. 
 | `npm run sim:search` | How fast does it find you after a ping, and does it ever find a ship that stayed quiet? |
 | `npm run sim:physics` | Do repeated blasts stay stable? |
 
-Some take several minutes. When the balance was last set, the pilots finished run 1 between 5% and 35% of the time, depending on how they flew, and run 3 between 0% and 13%. They play worse than a person in most ways: they do not listen, learn or plan.
+Some take several minutes. When the balance was last set, the pilots finished run 1 between 13% and 54% of the time, depending on how they flew, and run 3 between 0% and 7%. Sprinting did best in both. They play worse than a person in most ways: they do not listen, learn or plan.
 
 ## Headset tests
 

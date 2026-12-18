@@ -55,7 +55,7 @@ const FOE = {
   lose: 90,
   shoot: 0.66,
   arm: 170, // no torpedoes inside this (42 km): too close to be safe from its own blast. It comes in and uses its guns
-  reload: 20, // sim seconds between torpedoes, give or take
+  reload: 16, // sim seconds between torpedoes, give or take
 
   ears: 1000, // hears your pulse this far
   touch: 60, // this close (15 km), with a clear view, it notices you whatever you do
@@ -64,7 +64,7 @@ const FOE = {
   half: 0.07, // half-angle of the searchlight, radians
   sweep: 0.17, // fastest it turns the light while searching, radians per sim second
   catch: 1.8, // sim seconds the light has to stay on you before it has you. It stops and follows you while it makes up its mind
-  hold: 3, // sim seconds it holds its laser on you before firing
+  hold: 2, // sim seconds it holds its laser on you before firing
   warm: 4, // sim seconds the light takes to come up, and you hear it
   call: 0.55, // how well your pulse gives you away, close to it
   patience: 110, // sim seconds it keeps seeking without a sound or a glimpse
