@@ -1490,7 +1490,7 @@ function hands(dt) {
     o.p = V1.toArray();
     o.c.getWorldQuaternion(o.q).premultiply(rq);
     o.d = V1.set(0, 0, -1).applyQuaternion(o.q).toArray();
-    const b = o.src.gamepad?.buttons?.[3]?.pressed;
+    const b = o.src.gamepad?.buttons?.[4]?.pressed;
     if (b && !o.re) recentre();
     o.re = b;
   }

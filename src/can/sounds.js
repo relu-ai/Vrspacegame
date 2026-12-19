@@ -185,4 +185,5 @@ function hum(s) {
     beep(640 + 800 * near * near, 0.07, 0.25 + 0.35 * near, 'triangle');
   }
 }
-export { start, play, beep, hum };
+export { start, play, beep, thud, hum };
+export const desk = () => au;

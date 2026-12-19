@@ -10,6 +10,7 @@ It is a prototype, built to find out what makes the idea frightening and fun bef
 
 - [How to play](#how-to-play)
 - [First person](#first-person)
+- [Dark Run](#dark-run)
 - [Tin Can](#tin-can)
 - [The rules of the world](#the-rules-of-the-world)
 - [What the hunters know, and every thumb on the scale](#what-the-hunters-know-and-every-thumb-on-the-scale)
@@ -95,6 +96,42 @@ Drag from the ship to fly, drag space to turn, scroll or pinch to zoom, `G` to p
 - Nothing slows time.
 
 On a flat screen: drag to steer, scroll or `W` and `S` for speed, `Q` and `E` to roll, `B` to cut the engine, `Space` to brake, `G` to ping.
+
+## Dark Run
+
+[`/dark-run/`](https://relu-ai.github.io/Vrspacegame/dark-run/) is a separate game, started again from nothing. You are sealed in a small ship with no windows, smuggling something 900,000 km past a blockade to a station above a ringed planet. Nobody is ever closer than tens of thousands of kilometres. One second of yours is 75 out there, until something is about to hit you, when time slows to real.
+
+Point at or touch a control and pull the trigger. A or X recentres. Loose things can be picked up and thrown.
+
+**A run, about six to eight minutes**
+
+1. **Burn** while the moon hides you, then shut the drive down and fall.
+2. **Listen.** Touch a line on the left screen to put the dish on it. Hold it there and you learn who it is and how far, and you overhear them. What they say tells you how sure they are.
+3. **Stay dark.** The table shows your own light as a shape round the ship. Anyone standing inside it can see you. The reactor makes it bigger, the drive makes it huge, and it is thinnest off the nose, so FACE THEM. Reactor off, the cabin freezes: frost at 0, and at -18 you go to sleep.
+4. **Stop.** Turn round and burn. The gauge shows the g that stops you exactly at the station.
+5. **Dock** by hand: DRIVE is how fast, THRUSTERS slide you sideways. Under 2 m/s and within 1.6 m.
+
+**When it goes wrong**
+
+- **Hailed:** show false papers once a run, or say nothing. Silence makes them surer. The same trick never works twice on one ship.
+- **Torpedo:** GUNS on, keep them within 130 degrees of it, and hold the dish on its line so they have a track. They fire by themselves in the last 7 seconds. Or drop a FLARE, which only works if you are dark.
+- **Railgun:** inside 190,000 km, a ship that has you needs about 15 seconds of you falling straight. Any shove with THRUSTERS spoils it. Each costs 5% of the gas.
+- **Holes:** every hole costs 1.1% of your air a second. Hold a hand on one for 1.5 seconds.
+- **Breakers** trip when you are hit. Throw them again.
+- **More than 3.4 g** needs JUICE, or you black out and the drive cuts.
+
+**Rules worth knowing, including every thumb on the scale**
+
+- Patrols know nothing they have not seen, and forget if you stay dark. Once one is sure of you, it loses you after 22 seconds without a sign of you.
+- The ship at the station starts out suspicious, and you have to point your drive at it to stop. That is on purpose: nobody gets in clean.
+- Sideways drift is trimmed out for you, so you always fall straight at the station. The drive cuts itself when it has stopped you.
+- A torpedo still chasing you when you reach the station is brought to within 34 seconds, so it arrives while you dock.
+- The shape on the table and the numbers are exact. The advice in the middle is always right, and the next control glows green.
+- Patrols pass 74,000 to 96,000 km away on the first run, 48,000 to 70,000 from the third. Run 1 has two ships. After that there are three.
+- Torpedoes are never faster than 15 g. A hit costs 36% of the hull, a slug 13%. Nothing is repaired until you dock.
+- Pay is 1,000 times the run number, less for damage. Die and you lose all of it.
+
+`src/run/sim.js` has the rules, with no drawing in it. The voices were made with [Kokoro](https://github.com/thewh1teagle/kokoro-onnx), and the script is in `tools/voices/`.
 
 ## Tin Can
 
@@ -241,6 +278,7 @@ src/
   cockpit.js          First person flying: stick, lever and flight assist
   mission.js          The box, the drop, and how the runs get harder
   page.html           Page shell that the build fills in
+  run/                Dark Run: sim.js (rules), run.js (the cabin), deck.js (controls), outside.js (the camera), voice.js
   can/                Tin Can
     ship.js           Everything aboard, and its rules. No drawing
     can.js            The cabin: panels, controls, screens, hands
@@ -309,6 +347,7 @@ Simple autopilots fly against the real rules, which is how the balance was set. 
 | `npm run sim:torpedoes` | A hunter has just found you. What works? |
 | `npm run sim:guns` | How deadly are the guns, by distance and flying? |
 | `npm run sim:search` | How fast does it find you after a ping, and does it ever find a ship that stayed quiet? |
+| `npm run sim:dark` | Does hiding pay in Dark Run, and how do people die? |
 | `npm run sim:can` | Can Tin Can be finished using only its controls? |
 | `npm run sim:physics` | Do repeated blasts stay stable? |
 
