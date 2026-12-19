@@ -907,7 +907,7 @@ function film(dt) {
   U.on.value = power() ? (S.mode === 'paid' ? Math.max(0.15, 1 - (S.time - S.at) / 5) : 1) : 0;
   U.k.value = (clock * 13) % 10;
   U.bad.value = Math.max(0, 1 - (S.time - (S.jolt?.at ?? -9)) / 0.7) * 0.9;
-  if (!power() || clock - shotAt < 1 / 32) return;
+  if (!power()) return;
   shotAt = clock;
   const dock = S.mode === 'dock' || S.mode === 'paid',
     u = X.u,
@@ -1002,10 +1002,11 @@ function film(dt) {
   }
   const xr = ren.xr.enabled;
   ren.xr.enabled = false;
+  const was = ren.getRenderTarget(); // in a headset this is the headset. It has to be put back
   ren.setRenderTarget(X.shot);
   ren.clear();
   ren.render(X.scene, c);
-  ren.setRenderTarget(null);
+  ren.setRenderTarget(was);
   ren.xr.enabled = xr;
 }
 function seenAt(d) {
@@ -1501,8 +1502,6 @@ function frame(now) {
     s.l.intensity = s.v * 1.3 * flick;
     s.t.material.color.copy(s.c).multiplyScalar(0.02 + Math.min(1, s.v * 1.3) * flick);
   }
-  const j = (shake * 0.004 + S.g * 0.00035) * (ren.xr.isPresenting ? 0.7 : 1);
-  scene.position.set((Math.random() - 0.5) * j, (Math.random() - 0.5) * j, 0);
   const e = S.ear,
     F0 = fear();
   snd.steady(

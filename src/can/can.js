@@ -1647,7 +1647,7 @@ function frame(now) {
   // a knock moves the room, not your head, and only a little
   shell.position.set(0, 0, 0);
   const j = shake * 0.004;
-  scene.position.set((Math.random() - 0.5) * j, (Math.random() - 0.5) * j, 0);
+  if (!ren.xr.isPresenting) scene.position.set((Math.random() - 0.5) * j, (Math.random() - 0.5) * j, 0);
   const T1 = S.w.fish.filter((t) => S.track?.o === t),
     eta =
       live(S, 'sensors') && T1.length
