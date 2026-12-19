@@ -205,7 +205,7 @@ export function Deck({ ren, scene, cam, room, weld, snd }) {
       kind: 'glass',
       hw: s.w / 2,
       hh: s.h / 2,
-      down: (c, x, y) => hit(x - s.x, y - s.y) ?? 'mark',
+      down: (c, x, y) => hit(x - s.x, y - s.y) ?? '',
       drag: (c, g) => void (g.y !== null && hit(g.X - s.x, g.Y - s.y)),
       ...o,
     });
@@ -349,6 +349,7 @@ export function Deck({ ren, scene, cam, room, weld, snd }) {
     for (const o of ptr) {
       o.p = null;
       if (!o.src || !o.c.visible || !ren.xr.isPresenting) continue;
+      o.c.updateMatrixWorld(true); // where your hand is now, not where it was last frame
       V1.setFromMatrixPosition(o.c.matrixWorld).applyMatrix4(inv);
       o.p = V1.toArray();
       o.c.getWorldQuaternion(o.q).premultiply(rq);

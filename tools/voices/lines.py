@@ -1,14 +1,7 @@
 # name: (voice, speed, channel, text)   channel: ship = cabin speaker, radio = clear radio, far = overheard
 A,B,C,H,K,F,D='bm_george','bf_isabella','am_fenrir','am_michael','bf_emma','am_puck','bm_fable'
 L={
-# your handler, while the moon still hides you
-'h1':(H,.95,'radio',"Okay. Nine hundred thousand kilometres. There's a blockade in the way, and a berth on the other side of it."),
-'h2':(H,.95,'radio',"Push the drive lever up and burn, now, while the moon still hides you. After that, shut it down and fall."),
-'h3':(H,.95,'radio',"They can't see a cold ship. They can see a warm one. You'll work it out."),
-'h4':(H,.92,'radio',"This is as far as I can talk to you. Good luck. Don't answer anybody you don't have to."),
-'h5':(H,.95,'radio',"You're back. They've put another ship out there since last time. Same deal. Burn when you're ready."),
 # the ship
-'clear':(K,1,'ship',"We are out of the shadow. They can see us now."),
 'dark':(K,.95,'ship',"Reactor down. Running on battery."),
 'up':(K,1,'ship',"Reactor up."),
 'cold':(K,.95,'ship',"Cabin is below zero."),
@@ -27,17 +20,11 @@ L={
 'air':(K,1.1,'ship',"Air is critical."),
 'slug':(K,1.1,'ship',"Rail gun. Move the ship."),
 'lost':(K,.95,'ship',"I think they have lost us."),
-'flip1':(K,1,'ship',"We need to turn around and burn within one minute."),
-'flip2':(K,1.1,'ship',"Burn now, or we will not stop."),
-'toofast':(K,1,'ship',"We went past it. Turn around and burn back."),
-'juice':(K,1.05,'ship',"That much thrust will black you out. Take the juice first."),
-'approach':(K,.95,'ship',"Station in range. You have the thrusters."),
 'contact':(K,.95,'ship',"Contact. Clamps closed."),
 'bump':(K,1.1,'ship',"Too hard. Back off and try again."),
 'track':(K,1,'ship',"Good track. Guns are ready."),
 'notrack':(K,1.1,'ship',"No track. Put the dish on it."),
 'noguns':(K,1.1,'ship',"Guns are off."),
-'masked':(K,1.1,'ship',"Guns cannot see it. Turn to face it."),
 'empty':(K,1,'ship',"That was the last of the thruster gas."),
 # patrols, talking to each other. You are not meant to hear this
 'a0':(A,.95,'far',"Nothing on the board. Quiet shift."),
@@ -53,7 +40,6 @@ L={
 'b4':(B,1.05,'far',"Contact, contact. Unregistered vessel, running dark."),
 'b5':(B,1,'far',"It's gone cold. Keep looking."),
 'c0':(C,.95,'far',"Station keeping. All tubes green. Nobody's that stupid."),
-'c1':(C,.95,'far',"If anyone comes through here, they come past us."),
 'c2':(C,1,'far',"I want to know what that is."),
 'c3':(C,1,'far',"Light it up. All of it."),
 'c4':(C,1.05,'far',"There he is. Open the doors."),
@@ -76,8 +62,41 @@ L={
 'f1':(F,1,'far',"Ice hauler Patient Margaret, inbound, eleven days out, somebody please talk to me."),
 'f2':(F,.95,'far',"Patient Margaret, still here. Still ice."),
 # the station
-'d1':(D,.95,'radio',"I see you. You're not on my list, and I'm not looking. Berth nine."),
 'd2':(D,.95,'radio',"Come in slow. Under two metres a second, or you pay for the door."),
 'd3':(D,.95,'radio',"Got you. Welcome to the far side."),
-'d4':(D,.95,'radio',"Christ, what happened to your hull?"),
+# the ship, about the world
+'dockok':(K,.95,'ship',"Clamps closed."),
+'undock':(K,.95,'ship',"Clamps away. We are drifting."),
+'near':(K,.95,'ship',"In range. You have the thrusters."),
+'crash':(K,1.1,'ship',"Collision course."),
+'masked':(K,1.1,'ship',"Guns cannot see it. Turn the ship."),
+'away':(K,1,'ship',"Torpedo away."),
+'killed':(K,1,'ship',"Target destroyed."),
+'missed':(K,1,'ship',"They stopped it."),
+'taken':(K,1,'ship',"They took everything."),
+'grit':(K,1,'ship',"We are in the rings. Slow down."),
+'wanted':(K,1,'ship',"They have our name now."),
+'reveal':(K,1,'ship',"Radar out. Everybody heard that."),
+# ports, on the open channel
+'d1':(D,.95,'radio',"I see you. Come in slow, and mind the paint."),
+'d5':(C,.95,'radio',"Kestrel control. Open your hold for inspection on arrival."),
+'d6':(B,.97,'radio',"Anchorage traffic. You're number one for the berth. There is no number two."),
+'d4':(D,.95,'radio',"What happened to your hull?"),
+# trouble, yours and other people's
+'m1':(F,1.08,'radio',"Mayday, mayday. They want the cargo. Somebody, please."),
+'m2':('af_bella',1.05,'radio',"Mayday. We've been hit. We are venting. Any ship."),
+'p0':('am_onyx',.95,'far',"Engines cold. Wait for something fat."),
+'p1':('am_onyx',.95,'far',"There. Did you see that? Something warm."),
+'p2':('am_onyx',1,'far',"Nobody shoots till I say."),
+'ph':('am_onyx',.97,'radio',"That's close enough. Drop your cargo and you can keep the ship."),
+'pok':('am_onyx',.97,'radio',"Pleasure. Fly safe."),
+'pfire':('am_onyx',1,'far',"Suit yourself. Burn them."),
+'inspect':(C,1,'radio',"Contraband. We'll keep that. And you can pay for the privilege."),
+'clean':(A,1,'radio',"You're clean. On your way."),
 }
+PORTS={'mary':'Hollow Mary','nine':'Berth Nine','tallow':'Tallow','kestrel':'Kestrel Yard','anchor':'Anchorage','doors':'Seven Doors','light':'Last Light'}
+GOODS={'ice':'water ice','parts':'engine parts','meds':'medicine','cores':'data cores','guns':'guns','seed':'gene seed'}
+SAY=['%s is out of %s. They\'ll pay anything.','You hear about %s? Not a scrap of %s left.','If you\'ve got %s, forget it. I mean, %s.']
+for i,(p,P) in enumerate(PORTS.items()):
+    for j,(g,G) in enumerate(GOODS.items()):
+        L[f'g_{p}_{g}']=((F,D,'af_bella','am_onyx')[(i+j)%4],1.02,'far',(f"{P} is out of {G}. They'll pay double.",f"Did you hear about {P}? Not a scrap of {G} left.",f"Anyone carrying {G}, go to {P}. Trust me.")[(i*2+j)%3])

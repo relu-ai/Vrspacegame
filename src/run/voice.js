@@ -2,7 +2,16 @@
 import V from './voices.json';
 import { desk, beep, thud, play as basic, start as wake, hum } from '../can/sounds.js';
 const bufs = {},
-  WHO = { h: 'HANDLER', a: 'MERIDIAN', b: 'LONG HARBOUR', c: 'CARROW', f: 'PATIENT MARGARET', d: 'BERTH NINE' };
+  WHO = {
+    a: 'MERIDIAN',
+    b: 'LONG HARBOUR',
+    c: 'CARROW',
+    f: 'PATIENT MARGARET',
+    d: 'DOCK CONTROL',
+    p: 'NO NAME',
+    g: 'GOSSIP',
+    m: 'MAYDAY',
+  };
 let bus = null,
   queue = [],
   busy = 0,
@@ -66,7 +75,10 @@ export function start() {
 }
 export const text = (k) => V.text[k],
   channel = (k) => V.kind[k],
-  who = (k) => (V.kind[k] === 'ship' ? '' : (WHO[k[0]] ?? ''));
+  who = (k) =>
+    V.kind[k] === 'ship'
+      ? ''
+      : ({ d5: 'KESTREL YARD', d6: 'ANCHORAGE', inspect: 'CUSTOMS', clean: 'PATROL' }[k] ?? WHO[k[0]] ?? '');
 // one voice at a time. Something urgent goes to the front, and chatter you are only overhearing gives way to anything
 const URGENT = [
   'torp',
@@ -83,6 +95,12 @@ const URGENT = [
   'flip2',
   'kill',
   'fooled',
+  'crash',
+  'wanted',
+  'ph',
+  'ah',
+  'bh',
+  'ch',
 ];
 export function say(k) {
   const kind = V.kind[k];
@@ -129,11 +147,9 @@ export function talk(now, ear) {
 const ONE = {
   turn: () => (thud(300, 0.9, 0.5, 'bandpass', 2), beep(70, 2.4, 0.16, 'triangle', 96)),
   known: () => [0, 90].forEach((d, i) => later(d, () => beep(880 + i * 330, 0.1, 0.18, 'triangle'))),
-  juice: () => (
-    thud(3000, 0.25, 0.7, 'highpass', 1),
-    later(260, () => thud(500, 0.5, 0.5, 'bandpass', 3)),
-    later(600, () => beep(120, 1.4, 0.3, 'sine', 60))
-  ),
+  crate: () => (thud(190, 0.22, 1.6), later(130, () => thud(900, 0.07, 0.8, 'bandpass', 2))),
+  sold: () => (thud(190, 0.2, 1.2), [0, 80].forEach((d, i) => later(160 + d, () => beep(660 + i * 330, 0.12, 0.16, 'triangle')))),
+  'far-boom': () => thud(50, 2.4, 0.7),
   spin: () => beep(90, 1.3, 0.22, 'sawtooth', 320),
   spun: () => beep(300, 1.1, 0.14, 'sawtooth', 80),
   flare: () => (thud(130, 0.4, 2), later(120, () => thud(3600, 1.6, 0.5, 'bandpass', 1))),
@@ -159,7 +175,6 @@ const ONE = {
     );
   },
   frag: () => [0, 60, 110, 190, 320].forEach((d) => later(d, () => thud(2000 + Math.random() * 3000, 0.09, 1.3, 'bandpass', 4))),
-  faint: () => beep(200, 1.6, 0.3, 'sine', 40),
   cut: () => (thud(200, 0.5, 0.8), beep(60, 0.9, 0.3, 'sine', 30)),
   arrive: () => [262, 330, 392].forEach((f, i) => later(i * 260, () => beep(f, 1.6, 0.14, 'triangle'))),
   clamps: () => {
@@ -169,7 +184,6 @@ const ONE = {
   },
   wreck: () => basic('lost'),
   sleep: () => beep(80, 5, 0.4, 'sine', 30),
-  newrun: () => basic('bus'),
   restart: () => basic('bus'),
 };
 export function play(x) {

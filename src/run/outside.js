@@ -12,6 +12,7 @@ export function Outside(ren, W, H) {
       tan: { value: new T.Vector2() },
       planet: { value: new T.Vector3() },
       moon: { value: new T.Vector3() },
+      mr: { value: 6 },
       sun: { value: SUN },
       time: { value: 0 },
     };
@@ -23,7 +24,7 @@ export function Outside(ren, W, H) {
       depthTest: false,
       depthWrite: false,
       vertexShader: 'varying vec2 v;void main(){v=position.xy;gl_Position=vec4(position.xy,1.,1.);}',
-      fragmentShader: `precision highp float;varying vec2 v;uniform vec3 f,r,up,planet,moon,sun;uniform vec2 tan;uniform float time;
+      fragmentShader: `precision highp float;varying vec2 v;uniform vec3 f,r,up,planet,moon,sun;uniform vec2 tan;uniform float time,mr;
 float h(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float n(vec3 x){vec3 i=floor(x),q=fract(x);q=q*q*(3.-2.*q);return mix(mix(mix(h(i),h(i+vec3(1,0,0)),q.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),q.x),q.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),q.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),q.x),q.y),q.z);}
 float stars(vec3 d,float k,float cut){vec3 p=d*k,i=floor(p);float s=0.;vec3 o=fract(p)-.5;float q=h(i);if(q>cut){vec3 c=vec3(h(i+3.),h(i+7.),h(i+11.))-.5;float e=length(o-c*.6);s=smoothstep(.16,.0,e)*(q-cut)/(1.-cut);}return s;}
@@ -33,7 +34,7 @@ float m=pow(max(0.,1.-abs(dot(d,normalize(vec3(.2,.9,.35))))),5.);
 C+=vec3(.9,.95,1.)*stars(d,90.,.985)*1.5+vec3(1.,.85,.7)*stars(d,170.,.988-.02*m)*.7+vec3(.05,.042,.04)*m*(.4+.9*n(d*5.)*n(d*13.));
 float s=max(0.,dot(d,sun));C+=vec3(1.,.93,.8)*(smoothstep(.99994,.99998,s)*6.+pow(s,900.)*.6+pow(s,40.)*.06);
 // the moon
-{float b=dot(d,moon),q=dot(moon,moon)-b*b,R=5.5;if(b>0.&&q<R*R){float t=b-sqrt(R*R-q);vec3 p=d*t-moon,N=normalize(p);float c=n(p*2.2)*.5+n(p*6.)*.3+n(p*19.)*.2,e=n(p*2.2+.05*sun)*.5+n(p*6.+.05*sun)*.3+n(p*19.+.05*sun)*.2;
+{float b=dot(d,moon),q=dot(moon,moon)-b*b,R=mr;if(b>0.&&q<R*R){float t=b-sqrt(R*R-q);vec3 p=(d*t-moon)*(5.5/mr),N=normalize(p);float c=n(p*2.2)*.5+n(p*6.)*.3+n(p*19.)*.2,e=n(p*2.2+.05*sun)*.5+n(p*6.+.05*sun)*.3+n(p*19.+.05*sun)*.2;
 float L=max(0.,dot(N,sun)+(e-c)*5.);C=vec3(.5,.47,.43)*(.35+.8*c)*L*1.3+vec3(.004,.005,.008);}}
 // the planet and its rings
 vec3 ax=normalize(vec3(.32,.93,-.18));float R=60.;float b=dot(d,planet),q=dot(planet,planet)-b*b,tp=1e9;
@@ -184,11 +185,60 @@ C=C/(1.+C*.25);gl_FragColor=vec4(pow(C,vec3(.82)),1.);}`,
   hatch.position.z = 0.05;
   st.add(hatch);
   scene.add(st);
+  // a hauler, after somebody has finished with it
+  const hulk = new T.Group(),
+    hw = Weld();
+  s = 99;
+  hw.tube(null, 0, 0, -5, 2.4, 10, d, 16);
+  hw.put(new T.TorusGeometry(2.3, 0.3, 8, 28), o, new T.Matrix4());
+  hw.box(null, 0, 0, -34, 5, 5, 50, g);
+  for (let i = 0; i < 26; i++) {
+    const a = rnd() * 6.283,
+      q = rnd() < 0.3 ? 14 + rnd() * 26 : 6.5;
+    hw.box(
+      null,
+      Math.cos(a) * q,
+      Math.sin(a) * q,
+      -14 - rnd() * 44,
+      5 + rnd() * 2,
+      5,
+      11,
+      rnd() < 0.35 ? o : [0.3 + rnd() * 0.2, 0.3, 0.3],
+      rnd() * (q > 7 ? 3 : 0.1),
+      rnd() * (q > 7 ? 3 : 0.2),
+    );
+  }
+  hw.box(null, 9, 5, -66, 6, 9, 14, d, 0.6, 0.5);
+  hw.tube(null, -4, -3, -72, 5, 9, g, 14, 3);
+  hw.done(hulk, new T.MeshLambertMaterial({ vertexColors: true }));
+  hulk.visible = false;
+  scene.add(hulk);
+  // the ports are built from the same parts, and none of them are the same
+  const LOOK = [
+    [1, 1, 0xffffff],
+    [1.5, 1, 0xdfe8ff],
+    [0.55, 0, 0xd8a878],
+    [0.8, 0, 0xb8d4e8],
+    [1.2, 1, 0xa8b4a0],
+    [0.7, 1, 0xe8c090],
+    [0.45, 0, 0xc0c0c8],
+  ];
+  const ringM = ring.children[0].material;
+  let worn = -1;
+  function wear(n) {
+    if (n === worn) return;
+    worn = n;
+    const [k, r, c] = LOOK[n];
+    ring.visible = !!r;
+    ring.scale.setScalar(k);
+    hullM.material.color.setHex(c);
+    ringM.color.setHex(c);
+  }
   const lines = Lines(900, scene);
   const bang = new T.Mesh(
     new T.SphereGeometry(1, 20, 14),
     new T.MeshBasicMaterial({ color: 0xfff0d8, transparent: true, blending: T.AdditiveBlending, depthWrite: false }),
   );
   scene.add(bang);
-  return { scene, cam, shot, u, st, ring, lines, bang, leadM, hatch };
+  return { scene, cam, shot, u, st, hulk, wear, ring, lines, bang, leadM, hatch };
 }

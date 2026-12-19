@@ -5,32 +5,41 @@ from can import Can
 
 def opening(h):
     c = Can(h)
+    h.js("G_.tick(3)")
+    # touch something on the market list, and load it
+    c.pull('water', -0.12, 0.1 - 0.03 - 0.027 * 2.5 + 0.0)
+    assert h.js('G_.S.pick') == 'meds', h.js('G_.S.pick')
+    c.pull('load')
+    assert h.js('G_.S.hold.length') == 1
+    h.shot('dark-market')
+    # touch Berth Nine on the map
+    x, y = h.js("(()=>{const p=G_.PORTS[0].p;return [(p[0]-10)*.000385,(p[1]-34)*.000385]})()")
+    c.pull('plot', x, y)
+    assert h.js('G_.S.target&&G_.S.target.name') == 'BERTH NINE'
+    c.pull('clamps')
+    h.until("G_.S.mode==='fly'", 10)
+    c.pull('go')
     c.drag('drive', -0.19, 0.0)
     assert 0.35 < h.js('G_.S.thr') < 0.7, h.js('G_.S.thr')
-    h.until('G_.S.v>5', 60)
-    h.shot('dark-burn')
+    h.until('Math.hypot(...G_.S.v)>4', 60)
     c.drag('drive', 0.0, -0.23)
     assert h.js('G_.S.thr') == 0
-    h.js("G_.S.v=47;G_.S.s=846;G_.tick(1)")
+    c.pull('time')
+    assert h.js('G_.S.rate') == 2
     c.pull('reactor', side='left')
     assert h.js('!G_.S.reactor')
-    # touch a line on the listener and hold the dish there
-    h.js("G_.tick(60)")
-    x = h.js("(()=>{const d=(G_.S.ships[0].b+540)%360-180;return d/360})()")
-    c.pull('water', x * 0.384, 0)
-    h.until('G_.S.ships[0].known>=1', 30)
-    c.pull('face')
     c.pull('reactor', side='left')
-    assert h.js('G_.S.reactor')
-    h.shot('dark-listen')
-    c.pull('back')
-    h.until('Math.abs(G_.S.nose-180)<8', 40)
-    c.pull('ahead')
+    c.pull('map')
+    h.shot('dark-fly')
+    c.pull('stop')
+    h.until("Math.abs((G_.S.nose-Math.atan2(-G_.S.v[0],-G_.S.v[1])*57.2958+900)%360-180)<12", 40)
+    c.drag('drive', -0.19, -0.05)
+    h.until('Math.hypot(...G_.S.v)<.3', 60)
 
 
 def trouble(h):
     c = Can(h)
-    h.js("G_.S.v=47;G_.S.s=700;G_.tick(1);G_.S.ships.forEach(s=>{s.a=0;s.s=-900})")
+    h.js("(()=>{const S=G_.S;G_.tick(3);S.target=G_.PORTS[0];G_.act('clamps');S.p=[-300,-200];S.v=[0,5];S.ships.length=1})()")
     c.pull('guns')
     assert h.js('G_.S.guns')
     h.js("G_.S.slug={eta:.02,by:G_.S.ships[0]}")
@@ -54,8 +63,8 @@ def trouble(h):
     assert h.js("!Object.values(G_.S.trip).some(Boolean)")
     c.push('flare')
     assert h.js('G_.S.flares') == 1
-    c.push('juice')
-    assert h.js('G_.S.juiced') > 0
+    c.push('ping')
+    assert h.js('G_.S.pingAt') > 0
     # shove the ship: take the handle and turn your hand
     c.point('push')
     h.button('right', 'trigger', 1)

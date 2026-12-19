@@ -99,39 +99,41 @@ On a flat screen: drag to steer, scroll or `W` and `S` for speed, `Q` and `E` to
 
 ## Dark Run
 
-[`/dark-run/`](https://relu-ai.github.io/Vrspacegame/dark-run/) is a separate game, started again from nothing. You are sealed in a small ship with no windows, smuggling something 900,000 km past a blockade to a station above a ringed planet. Nobody is ever closer than tens of thousands of kilometres. One second of yours is 75 out there, until something is about to hit you, when time slows to real.
+[`/dark-run/`](https://relu-ai.github.io/Vrspacegame/dark-run/) is a separate game. You own a small sealed ship with no windows, 600 credits and no instructions. There are seven ports round a ringed planet, five moons, and nine other ships with their own business. Buy, sell, smuggle, rob, salvage, hide. Nobody tells you what to do.
 
-Point at or touch a control and pull the trigger. A or X recentres. Loose things can be picked up and thrown.
+Point at or touch a control and pull the trigger. A or X recentres. It saves when you dock.
 
-**A run, about six to eight minutes**
+**The world**
 
-1. **Burn** while the moon hides you, then shut the drive down and fall.
-2. **Listen.** Touch a line on the left screen to put the dish on it. Hold it there and you learn who it is and how far, and you overhear them. What they say tells you how sure they are.
-3. **Stay dark.** The table shows your own light as a shape round the ship. Anyone standing inside it can see you. The reactor makes it bigger, the drive makes it huge, and it is thinnest off the nose, so FACE THEM. Reactor off, the cabin freezes: frost at 0, and at -18 you go to sleep.
-4. **Stop.** Turn round and burn. The gauge shows the g that stops you exactly at the station.
-5. **Dock** by hand: DRIVE is how fast, THRUSTERS slide you sideways. Under 2 m/s and within 1.6 m.
+- Haulers carry goods between ports and change the prices. Pirates wait cold behind moons and jump haulers. Patrols roam, answer maydays and fight pirates. All of it happens whether or not you are there.
+- A destroyed ship leaves a wreck, with cargo, until somebody takes it. You can dock with one.
+- Ports run out of things and pay double. You learn which by listening to ports and haulers with the dish. It then shows in the prices on the map.
+- Moons and the planet block sight, hearing, radar and torpedoes. The rings hide 70% of you, and grind the hull above 14 km/s.
 
-**When it goes wrong**
+**At a port.** Touch something on the left screen and the map shows what every port pays for it. LOAD and UNLOAD. Orange goods are contraband. Anchorage and Kestrel Yard search you when you dock, take it, and fine you 150 a crate. Free ports sell new papers, torpedoes and better kit. Touch a place on the map, then CLAMPS.
 
-- **Hailed:** show false papers once a run, or say nothing. Silence makes them surer. The same trick never works twice on one ship.
-- **Torpedo:** GUNS on, keep them within 130 degrees of it, and hold the dish on its line so they have a track. They fire by themselves in the last 7 seconds. Or drop a FLARE, which only works if you are dark.
-- **Railgun:** inside 190,000 km, a ship that has you needs about 15 seconds of you falling straight. Any shove with THRUSTERS spoils it. Each costs 5% of the gas.
-- **Holes:** every hole costs 1.1% of your air a second. Hold a hand on one for 1.5 seconds.
-- **Breakers** trip when you are hit. Throw them again.
-- **More than 3.4 g** needs JUICE, or you black out and the drive cuts.
+**Flying.** You have one engine and real momentum. GO THERE points the nose so that a burn puts you on course, correcting any drift, and goes round anything solid. STOP points it so that a burn kills your speed. You decide how hard, how long and when. COURSE points it by hand. The bar on the right screen shows how far you need to stop, at 1 g and at 3. TIME runs at x20, x75 or x200. Get within 5,000 km at under 6 km/s and you dock by hand.
 
-**Rules worth knowing, including every thumb on the scale**
+**Being seen.** The orange shape on the map is how far your light carries in each direction. The reactor makes it big, the drive huge. It is thinnest off the nose. With the reactor off the cabin freezes, and at -18 you go to sleep. RADAR shows you everyone within 340,000 km with a clear view, and tells them where you are.
 
-- Patrols know nothing they have not seen, and forget if you stay dark. Once one is sure of you, it loses you after 22 seconds without a sign of you.
-- The ship at the station starts out suspicious, and you have to point your drive at it to stop. That is on purpose: nobody gets in clean.
-- Sideways drift is trimmed out for you, so you always fall straight at the station. The drive cuts itself when it has stopped you.
-- A torpedo still chasing you when you reach the station is brought to within 34 seconds, so it arrives while you dock.
-- The shape on the table and the numbers are exact. The advice in the middle is always right, and the next control glows green.
-- Patrols pass 74,000 to 96,000 km away on the first run, 48,000 to 70,000 from the third. Run 1 has two ships. After that there are three.
-- Torpedoes are never faster than 15 g. A hit costs 36% of the hull, a slug 13%. Nothing is repaired until you dock.
-- Pay is 1,000 times the run number, less for damage. Die and you lose all of it.
+**Trouble**
 
-`src/run/sim.js` has the rules, with no drawing in it. The voices were made with [Kokoro](https://github.com/thewh1teagle/kokoro-onnx), and the script is in `tools/voices/`.
+- **Patrols** hail you when they get curious. PAPERS always work if you are carrying nothing illegal and are not wanted. Otherwise you have one false set, which works once on each ship.
+- **Pirates** want cargo. UNLOAD in flight throws out a crate. Empty the hold and they leave you alone. An empty ship is not worth their time.
+- **Torpedoes:** GUNS on, within 130 degrees of the nose, and keep the dish on it for a track. Or a FLARE while you are dark. Or a moon.
+- **Railguns** (patrols, inside 190,000 km) need about 18 seconds of you falling straight. Any shove with THRUSTERS spoils it.
+- **Holes** cost 1.1% of your air a second each. Hand on it, hold for 1.5 seconds. Tripped breakers are on the left.
+- You can fire back. TORPEDO goes for whatever the dish is on: it always kills a hauler, a pirate 65% of the time, a patrol 40%. A patrol that sees you do it makes you wanted.
+
+**Thumbs on the scale**
+
+- The numbers, the orange shape and the warnings are exact. The map shows others where you last had them, fading with age.
+- STOP cuts the drive when you have stopped. Time slows by itself for torpedoes, hails, collisions, and the last of an approach.
+- A torpedo still chasing you when you start docking is brought to within 34 seconds.
+- Destroyed ships are replaced by new ones, pirates from far out. Patrols forget you when you dock, unless you are wanted.
+- HINTS, on the right panel, makes the likely next control glow. It starts off.
+
+`src/run/world.js` has the rules, with no drawing in it. `npm run sim:dark` lets different kinds of captain loose in it. The voices were made with [Kokoro](https://github.com/thewh1teagle/kokoro-onnx), from `tools/voices/`.
 
 ## Tin Can
 
@@ -278,7 +280,7 @@ src/
   cockpit.js          First person flying: stick, lever and flight assist
   mission.js          The box, the drop, and how the runs get harder
   page.html           Page shell that the build fills in
-  run/                Dark Run: sim.js (rules), run.js (the cabin), deck.js (controls), outside.js (the camera), voice.js
+  run/                Dark Run: world.js (rules), run.js (the cabin), deck.js (controls), outside.js (the camera), voice.js
   can/                Tin Can
     ship.js           Everything aboard, and its rules. No drawing
     can.js            The cabin: panels, controls, screens, hands
@@ -347,7 +349,7 @@ Simple autopilots fly against the real rules, which is how the balance was set. 
 | `npm run sim:torpedoes` | A hunter has just found you. What works? |
 | `npm run sim:guns` | How deadly are the guns, by distance and flying? |
 | `npm run sim:search` | How fast does it find you after a ping, and does it ever find a ship that stayed quiet? |
-| `npm run sim:dark` | Does hiding pay in Dark Run, and how do people die? |
+| `npm run sim:dark` | Do different captains survive in Dark Run, and who gets rich? |
 | `npm run sim:can` | Can Tin Can be finished using only its controls? |
 | `npm run sim:physics` | Do repeated blasts stay stable? |
 

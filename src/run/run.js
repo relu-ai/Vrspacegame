@@ -4,7 +4,37 @@ import { hose, foil, worn } from '../can/dress.js';
 import { Deck, TAU, DEG, clamp, STEEL, KNOB, REDP, BONE, HOT, INK, GREEN } from './deck.js';
 import { Outside } from './outside.js';
 import * as snd from './voice.js';
-import { create, act, tick, bright, range, bearing, works, turnTo, wrap, R, GEE } from './sim.js';
+import {
+  create,
+  act,
+  tick,
+  save,
+  bright,
+  range,
+  bearing,
+  works,
+  blocked,
+  price,
+  word,
+  room as holds,
+  hot,
+  cost,
+  extras,
+  turnTo,
+  wrap,
+  sub,
+  len,
+  bear,
+  dir,
+  R,
+  GEE,
+  GOODS,
+  PORTS,
+  MOONS,
+  EXTRA,
+  PLANET,
+  RINGS,
+} from './world.js';
 const DIM = [0.55, 0.28, 0.07],
   RED = [1, 0.16, 0.11],
   PALE = [0.62, 0.7, 0.8],
@@ -22,7 +52,17 @@ const el = ren.domElement,
   cam = new T.PerspectiveCamera(74, 1, 0.03, 20),
   room = new T.Group();
 scene.add(cam, room);
-let S = create(),
+const KEEP = 'dark-run-1';
+let kept = null;
+try {
+  kept = JSON.parse(localStorage.getItem(KEEP));
+} catch {}
+const keep = (v) => {
+  try {
+    v ? localStorage.setItem(KEEP, JSON.stringify(v)) : localStorage.removeItem(KEEP);
+  } catch {}
+};
+let S = create(Math.random, kept),
   clock = 0;
 const sky = new T.HemisphereLight(0xa8c0e0, 0x1a0f08, 0.3),
   bulb = new T.PointLight(0xa0c4ff, 0, 4, 1.4),
@@ -40,7 +80,7 @@ const MAIN = { P: M, x: 0, y: 0, w: 1.22, h: 0.44 },
   WATER = { P: F, x: -0.31, y: 0.065, w: 0.4, h: 0.2 },
   WORDS = { P: F, x: 0.015, y: 0.065, w: 0.2, h: 0.2 },
   ROUTE = { P: F, x: 0.325, y: 0.065, w: 0.37, h: 0.2 },
-  PLOT = { P: C, x: 0, y: 0, w: 0.5, h: 0.34 },
+  PLOT = { P: C, x: 0, y: 0, w: 0.5, h: 0.37 },
   VITAL = { P: L, x: 0.06, y: 0.2, w: 0.27, h: 0.13 },
   GAUGE = { P: Q, x: 0.06, y: 0.195, w: 0.27, h: 0.14 };
 const DEEP = 0.09,
@@ -56,7 +96,7 @@ const hole = (s) => [s.x, s.y, s.w, s.h];
 const SIZE = [
   [M, 1.36, 0.6, [MAIN]],
   [F, 1.1, 0.4, [WATER, WORDS, ROUTE]],
-  [C, 0.64, 0.44, [PLOT]],
+  [C, 0.64, 0.47, [PLOT]],
   [L, 0.46, 0.6, [VITAL]],
   [Q, 0.46, 0.6, [GAUGE]],
 ];
@@ -226,43 +266,87 @@ D.toggle('reactor', L, -0.15, 0.19, 'REACTOR', () => S.reactor && S.mode !== 'de
   ),
 );
 tag(L, 'BREAKERS', -0.205, 0.093, 0.0145, BONE, 0);
-D.button('juice', L, -0.14, -0.13, 'JUICE', [0.2, 0.55, 0.3], {
-  guard: true,
-  size: 0.022,
-  press: go('juice'),
-  lit: () => (S.juiced > 0 ? 1 : S.juice ? 0.25 : 0),
-});
-D.button('papers', L, 0, -0.13, 'PAPERS', [0.55, 0.55, 0.5], {
-  guard: true,
-  size: 0.022,
-  press: go('papers'),
-  lit: () => (S.hail && S.papers ? beat(9) : S.papers ? 0.15 : 0),
-});
-D.button('flare', L, 0.14, -0.13, 'FLARE', [0.75, 0.4, 0.05], {
-  guard: true,
-  size: 0.022,
-  press: go('flare'),
-  lit: () => (S.flares ? 0.3 : 0),
-});
-D.knob('dishK', F, -0.45, -0.115, 0.034, 'DISH', () => S.dish, sw('dish'), 0.5);
-D.toggle('guns', F, -0.33, -0.11, 'GUNS', () => S.guns, sw('guns'), { big: 1.2 });
-for (const [k, x, t] of [
-  ['ahead', -0.08, 'TO STATION'],
-  ['back', 0.04, 'TURN ROUND'],
-  ['face', 0.16, 'FACE THEM'],
+for (const [k, x, t, col, lit] of [
+  ['ping', -0.165, 'RADAR', [0.2, 0.5, 0.55], () => (S.time - (S.pingAt ?? -99) < 1 ? 1 : 0.15)],
+  ['papers', -0.055, 'PAPERS', [0.55, 0.55, 0.5], () => (S.hail?.c.kind === 'patrol' ? beat(9) : 0.12)],
+  ['flare', 0.055, 'FLARE', [0.75, 0.4, 0.05], () => (S.flares ? 0.3 : 0)],
+  ['torpedo', 0.165, 'TORPEDO', [0.7, 0.08, 0.05], () => (S.tubes ? 0.35 : 0)],
 ])
-  D.button(k, F, x, -0.11, t, [0.55, 0.42, 0.24], { size: 0.022, press: go(k), lit: () => (S.want === k ? 0.8 : 0.04) });
+  D.button(k, L, x, -0.13, t, col, { guard: k !== 'papers', size: 0.02, press: go(k), lit });
+D.knob('dishK', F, -0.48, -0.115, 0.032, 'DISH', () => S.dish, sw('dish'), 0.5);
+D.toggle('guns', F, -0.38, -0.108, 'GUNS', () => S.guns, sw('guns'));
+for (const [k, x, t] of [
+  ['go', -0.27, 'GO THERE'],
+  ['stop', -0.17, 'STOP'],
+  ['face', -0.08, 'FACE IT'],
+])
+  D.button(k, F, x, -0.11, t, [0.55, 0.42, 0.24], {
+    size: 0.021,
+    press: go(k),
+    lit: () => (S.want === k && S.mode === 'fly' ? 0.8 : 0.04),
+  });
+D.knob('course', F, 0.02, -0.115, 0.032, 'COURSE', () => (S.want === 'hold' ? S.head : S.nose), sw('course'), 0.5);
+D.button('time', F, 0.12, -0.11, 'TIME', [0.4, 0.45, 0.5], {
+  size: 0.021,
+  press: go('time'),
+  lit: () => [0.08, 0.35, 0.8][S.rate],
+});
+D.button('load', F, 0.24, -0.11, 'LOAD', [0.2, 0.5, 0.25], {
+  size: 0.021,
+  press: go('load'),
+  lit: () => (S.mode === 'port' ? 0.35 : 0),
+});
+D.button('unload', F, 0.34, -0.11, 'UNLOAD', [0.55, 0.42, 0.1], {
+  size: 0.021,
+  press: go('unload'),
+  lit: () => (S.hold.length ? 0.3 : 0),
+});
+D.toggle(
+  'clamps',
+  F,
+  0.46,
+  -0.105,
+  'CLAMPS',
+  () => S.mode === 'port',
+  () => act(S, 'clamps'),
+  { big: 1.2 },
+);
+let wide = true,
+  hints = false;
+D.button('map', C, 0.286, -0.13, 'ZOOM', [0.45, 0.42, 0.36], {
+  size: 0.016,
+  press: (v) => v && (wide = !wide),
+  lit: () => (wide ? 0.1 : 0.6),
+});
+D.toggle(
+  'hints',
+  Q,
+  0.18,
+  -0.235,
+  'HINTS',
+  () => hints,
+  (v) => (hints = v),
+  { big: 0.8 },
+);
 D.lever('drive', Q, -0.15, -0.2, 0.18, () => S.thr, sw('drive'));
-D.stick('push', Q, 0.085, -0.1, 'THRUSTERS', sw('push'), () => S.push);
+D.stick('push', Q, 0.07, -0.08, 'THRUSTERS', sw('push'), () => S.push);
 for (const [v, t, c] of [
   [0, 'OFF', BONE],
-  [1 / 6, '1 G', BONE],
-  [0.5, '3 G', INK],
-  [1, '8 G', [1, 0.35, 0.25]],
+  [0.2, '1 G', BONE],
+  [0.6, '3 G', INK],
+  [1, '5 G', [1, 0.35, 0.25]],
 ])
   tag(Q, t, -0.1, -0.2 + v * 0.38 + 0.008, 0.015, c, 0);
 tag(Q, 'DRIVE', -0.15, 0.262, 0.017);
-D.glass('water', WATER, (x) => (act(S, 'dish', clamp(x / (WATER.w - 0.016), -0.5, 0.5) * 360), undefined));
+D.glass('water', WATER, (x, y) => {
+  if (S.mode !== 'port') return void act(S, 'dish', clamp(x / (WATER.w - 0.016), -0.5, 0.5) * 360);
+  const list = market(),
+    col = x < 0.015 ? 0 : 1,
+    i = Math.floor((WATER.h / 2 - 0.03 - y) / 0.027),
+    k = list[col][i];
+  if (k && k !== S.pick) act(S, 'pick', k);
+});
+D.glass('plot', PLOT, (x, y) => pickAt(x, y), { drag: null });
 // ---------- ten places the hull can be opened, and what comes in
 const HOLES = [
   [-0.98, 0.42, -0.42],
@@ -393,10 +477,34 @@ const KIND = {
   patrol: [RED, 0.0034],
   radar: [RED, 0.011],
   hauler: [PALE, 0.003],
-  station: [GREEN, 0.002],
+  port: [GREEN, 0.0016],
   torpedo: [[1, 0.94, 0.8], 0.0022],
 };
 const NAME = (c) => (c.kind === 'torpedo' ? 'TORPEDO' : c.name);
+const market = () => [Object.keys(GOODS), extras(S)];
+// what they sell here, and what it costs. Touch one and the table shows what it fetches everywhere else
+function drawMarket() {
+  const { P, x, y, w, h } = WATER,
+    l = x - w / 2 + 0.01,
+    t = y + h / 2;
+  text.write(P, S.port.name, l, t - 0.007, 0.018, GREEN, 1);
+  market().forEach((list, col) =>
+    list.forEach((k, i) => {
+      const X0 = col ? x + 0.022 : l,
+        X1 = col ? x + w / 2 - 0.01 : x + 0.006,
+        Y = t - 0.034 - i * 0.027,
+        g = GOODS[k],
+        on = S.pick === k,
+        no = g && g.hot && S.port.law,
+        c = no ? DIM : g?.hot ? [1, 0.45, 0.2] : INK,
+        n = S.hold.filter((q) => q === k).length;
+      if (on) box(P, (X0 + X1) / 2, Y - 0.009, X1 - X0 + 0.008, 0.0235, HOT, 0.9, 0.0014);
+      text.write(P, g ? g.name : EXTRA[k], X0, Y, 0.0155, on ? HOT : c, 1);
+      text.write(P, no ? 'BANNED' : String(g ? price(S, S.port, k) : cost(S, k)), X1, Y, 0.0155, on ? HOT : c, 1, 1);
+      for (let q = 0; q < n; q++) box(P, X1 - 0.06 - q * 0.008, Y - 0.009, 0.005, 0.008, HOT, 1, 0.003);
+    }),
+  );
+}
 function drawWater() {
   const { P, x, y, w, h } = WATER,
     X = (b) => x + ((w - 0.016) * turnTo(0, b)) / 360,
@@ -412,9 +520,14 @@ function drawWater() {
       INK,
       0.8,
     );
-  text.write(P, 'STATION', x, top + 0.0225, 0.0125, GREEN, 0.8, 0.5);
-  text.write(P, 'LEFT', X(-90), top + 0.0225, 0.0125, INK, 0.7, 0.5);
-  text.write(P, 'RIGHT', X(90), top + 0.0225, 0.0125, INK, 0.7, 0.5);
+  for (const [b, q] of [
+    [-90, 'W'],
+    [0, 'N'],
+    [90, 'E'],
+  ])
+    text.write(P, q, X(b), top + 0.0235, 0.0145, INK, 0.9, 0.5);
+  const me = X(S.nose);
+  for (const m of [-1, 1]) line(P, me + m * 0.005, top + 0.01, me, top + 0.003, HOT, 1, 0.0014);
   if (!works(S, 'dish')) return text.write(P, 'BREAKER OPEN', x, y + 0.008, 0.018, RED, beat(6), 0.5);
   S.water.forEach((r, i) => {
     const yy = top - (i + 0.5) * row - 0.002,
@@ -456,102 +569,91 @@ function drawWater() {
       line(P, x - w / 2 + 0.01, B - 0.006, x - w / 2 + 0.01 + k * 0.14, B - 0.006, HOT, 1, 0.004);
       text.write(P, 'HOLD IT THERE', x - w / 2 + 0.16, B, 0.0135, HOT, beat(6));
     } else {
-      const c = e.c.kind === 'patrol' ? RED : e.c.kind === 'torpedo' ? HOT : GREEN;
+      const c = ['patrol', 'pirate'].includes(e.c.kind) ? RED : e.c.kind === 'torpedo' ? HOT : GREEN;
       text.write(P, NAME(e.c), x - w / 2 + 0.01, B, 0.0145, c, 1);
       if (e.c.r) text.write(P, km(e.c.r) + ' KM', x + w / 2 - 0.01, B, 0.0145, c, 1, 1);
     }
   } else text.write(P, 'NOTHING THERE', x - w / 2 + 0.01, B, 0.0135, DIM, 0.9);
 }
 // ---------- a few words: what matters now, and what was just said
+// the middle screen only ever states facts. HINTS, on the right panel, makes it say what you might do about them
 function advice() {
   const t = S.torps[0],
-    off = Math.abs(turnTo(S.nose, S.s >= 0 ? 180 : 0)),
-    easy = S.run === 1;
+    f = [];
   if (S.mode === 'dead')
     return [
       S.hull <= 0 ? 'LOST' : 'GONE',
-      [...wrapText(S.cause, 20), S.lost ? S.lost + ' WENT WITH YOU' : ''],
-      clock > 0 && S.time - S.at > 4 ? 'reactor' : '',
+      [...wrapText(S.cause, 20), 'REACTOR: START AGAIN'],
+      S.time - S.at > 3 ? 'reactor' : '',
     ];
-  if (S.mode === 'paid')
-    return ['PAID ' + S.result.pay, ['YOU HAVE ' + S.cash, S.hull < 1 ? 'LESS FOR THE DENTS' : 'NOT A SCRATCH'], ''];
-  const dead = (k) => [
-    (k === 'guns' ? 'GUNS' : k === 'dish' ? 'DISH' : k === 'gyro' ? 'GYRO' : 'DRIVE') + ' OUT',
-    ['THROW THE BREAKER,', 'ON THE LEFT.'],
-    'b_' + k,
-  ];
-  if (t && S.trip.guns) return dead('guns');
-  if (t && S.trip.dish) return dead('dish');
-  if (S.holes.length && !(t && t.eta < 14))
+  if (S.mode === 'port') {
+    const n = S.hold.length;
     return [
-      'AIR ' + Math.round(S.air * 100) + '%',
-      ['FIND THE HOLES. POINT', 'OR TOUCH, AND HOLD', 'THE TRIGGER.'],
-      'hole' + S.holes[0].i,
-    ];
-  for (const k in S.trip) if (S.trip[k]) return dead(k);
-  if (S.sol > 0.55) return ['RAILGUN', ['SHOVE THE SHIP', 'SIDEWAYS. ANY WAY.'], 'push'];
-  if (S.hail)
-    return [
-      'ANSWER THEM?',
+      S.cash + ' CREDITS',
       [
-        S.papers ? 'SHOW FALSE PAPERS,' : 'NO PAPERS LEFT.',
-        S.papers ? 'OR SAY NOTHING.' : 'SAY NOTHING.',
-        Math.max(0, Math.ceil(S.hail.by - S.time)) + ' SECONDS',
+        'HOLD ' + n + ' OF ' + holds(S),
+        S.hull < 1 ? 'HULL ' + Math.round(S.hull * 100) + '%' : '',
+        S.wanted ? 'YOU ARE WANTED' : '',
+        S.port.law ? 'THEY SEARCH HERE' : '',
       ],
-      S.papers ? 'papers' : '',
+      n ? (S.target ? 'clamps' : 'plot') : 'load',
     ];
-  if (t) {
-    if (!S.guns) return ['TORPEDO', ['GUNS ON.'], 'guns'];
-    if (Math.abs(turnTo(S.nose, t.b)) > 128) return ['TORPEDO', ['THE GUNS CANNOT SEE', 'IT FROM HERE.'], 'face'];
-    if (!S.on) return ['TORPEDO', ['FIND ITS LINE ON THE', 'LEFT. KEEP THE DISH', 'ON IT.'], 'dishK'];
-    return ['TRACK ' + Math.round(S.track * 100) + '%', ['STAY ON IT.', S.track > 0.55 ? 'THE GUNS WILL DO IT.' : ''], ''];
-  }
-  if (S.mode === 'moon') {
-    if (S.v < 40 && S.s > R.shadow + 12)
-      return ['BURN', ['DRIVE UP TO 3 G.', 'FASTER NOW MEANS', 'LESS TIME IN SIGHT.'], S.thr < 0.1 ? 'drive' : ''];
-    return ['ENGINE OFF', ['BEFORE THE SHADOW', 'ENDS. THEN FALL.'], S.thr > 0.02 ? 'drive' : ''];
   }
   if (S.mode === 'dock')
     return [
-      'BERTH NINE',
-      [S.thr < 0.05 && S.port.p[2] > 40 ? 'DRIVE: HOW FAST.' : 'UNDER 2 M/S TO DOCK.', 'THRUSTERS: LINE UP', 'THE TWO CROSSES.'],
-      S.thr < 0.05 && S.port.p[2] > 40 ? 'drive' : '',
+      S.berth.o.name.slice(0, 13),
+      ['THRUSTERS: SIDEWAYS', 'DRIVE: CLOSER', 'UNDER 2 M/S'],
+      S.thr < 0.05 && S.berth.p[2] > 40 ? 'drive' : '',
     ];
-  const near = S.ships.filter((c) => c.kind === 'patrol').sort((a, b) => b.a - a.a)[0];
-  if (S.spare !== null && S.spare < 60) {
-    if (off > 12)
-      return [
-        'TIME TO STOP',
-        ['TURN ROUND, THEN', 'BURN.', mins(Math.max(0, S.spare)) + ' TO SPARE'],
-        S.want === 'back' ? '' : 'back',
-      ];
-    if (S.spare < 12 || S.g > 0)
-      return ['HOLD ' + stopG().toFixed(1) + ' G', ['STOPS YOU AT THE', 'STATION.'], S.g < 0.1 ? 'drive' : ''];
-    return ['READY', ['BURN IN ' + Math.ceil(S.spare - 5) + ' S'], ''];
-  }
-  if (S.temp < -9 && !S.reactor) return ['FREEZING', ['REACTOR ON, EVEN', 'IF THEY SEE IT.'], 'reactor'];
-  if (near?.state === 'hostile')
+  const out = Object.keys(S.trip).filter((k) => S.trip[k]);
+  if (t)
     return [
-      'THEY HAVE YOU',
-      ['GO DARK AND COLD', 'UNTIL THEY LOSE YOU.', S.gas < 30 ? 'THRUSTER GAS LOW' : ''],
-      S.reactor && S.temp > 2 ? 'reactor' : '',
-    ];
-  if (easy && S.thr > 0.02) return ['ENGINE OFF', ['EVERYONE CAN SEE', 'THAT.'], 'drive'];
-  const inside = S.ships.find((c) => c.kind === 'patrol' && c.known >= 1 && c.sig > R.faint);
-  if (inside)
-    return [
-      'THEY SEE YOU',
+      'TORPEDO',
       [
-        S.reactor && S.temp > 4 ? 'REACTOR OFF, OR' : 'TURN TO FACE THEM:',
-        S.reactor && S.temp > 4 ? 'FACE THEM.' : 'YOU SHINE LESS AHEAD',
+        t.eta > 60 ? mins(t.eta) + ' OUT' : t.eta.toFixed(0) + ' S',
+        S.guns ? 'TRACK ' + Math.round(S.track * 100) + '%' : 'GUNS OFF',
+        out.length ? out[0].toUpperCase() + ' BREAKER OUT' : '',
       ],
-      S.reactor && S.temp > 4 ? 'reactor' : S.want === 'face' ? '' : 'face',
+      out[0] ? 'b_' + out[0] : !S.guns ? 'guns' : Math.abs(turnTo(S.nose, t.b)) > 128 ? 'face' : S.on ? '' : 'dishK',
     ];
-  if (easy && S.ships.some((c) => c.kind === 'patrol' && c.known < 1 && S.heard.some((h) => h.c === c)))
-    return ['WHO IS THAT?', ['TOUCH THE RED LINE', 'ON THE LEFT, AND', 'LISTEN.'], 'water'];
-  return ['FALLING', [S.reactor ? '' : 'GETTING COLD', S.worst > 0.2 ? 'SOMEONE IS CURIOUS' : 'NOBODY KNOWS'], ''];
+  if (S.holes.length)
+    return [
+      'AIR ' + Math.round(S.air * 100) + '%',
+      [S.holes.length + (S.holes.length > 1 ? ' HOLES' : ' HOLE'), 'HAND ON IT, AND HOLD'],
+      '',
+    ];
+  if (out.length) return [(out[0] === 'gyro' ? 'GYRO' : out[0].toUpperCase()) + ' OUT', ['BREAKER, ON THE LEFT'], 'b_' + out[0]];
+  if (S.hail)
+    return [
+      'HAILED',
+      S.hail.c.kind === 'pirate'
+        ? ['PIRATES.', 'THEY WANT THE CARGO', Math.max(0, Math.ceil(S.hail.by - S.time)) + ' S']
+        : [
+            hot(S) || S.wanted ? (S.papers ? 'FALSE PAPERS: 1' : 'NO PAPERS LEFT') : 'YOU ARE LEGAL',
+            Math.max(0, Math.ceil(S.hail.by - S.time)) + ' S',
+          ],
+      S.hail.c.kind === 'pirate' ? 'unload' : 'papers',
+    ];
+  if (S.sol > 0.4) return ['RAILGUN', ['AIM ' + Math.round(S.sol * 100) + '%', 'A SHOVE SPOILS IT'], 'push'];
+  if (S.crash && S.crash.t < 9000) return ['COLLISION', [S.crash.name, mins(S.crash.t) + ' OUT'], 'course'];
+  if (S.salvage && S.time - S.salvage.at < 6) return ['SALVAGE', [S.salvage.n ? 'TOOK ' + S.salvage.n : 'NOTHING LEFT'], ''];
+  if (S.temp < -9 && !S.reactor) return ['FREEZING', [Math.round(S.temp) + ' DEGREES'], 'reactor'];
+  if (S.grit) f.push('GRIT IN THE RINGS');
+  const w = S.ships.filter((c) => c.known >= 1 && c.a > 0.05).sort((a, b) => b.a - a.a)[0];
+  if (w) f.push(w.name.slice(0, 13), w.state === 'hostile' ? 'HAS YOU' : w.a > 0.5 ? 'IS LOOKING FOR YOU' : 'IS CURIOUS');
+  const T = S.target;
+  if (!T) return ['ADRIFT', ['NOWHERE TO BE.', ...f], 'plot'];
+  return [
+    S.want === 'stop' ? 'STOPPING' : S.g ? 'BURNING' : len(S.v) < 1 ? 'STOPPED' : 'FALLING',
+    f.length ? f : [S.reactor ? '' : 'DARK'],
+    S.want === 'hold' && len(S.v) < 1 ? 'go' : '',
+  ];
 }
-const stopG = () => (S.s === 0 ? 0 : (S.v * S.v) / (2 * Math.abs(S.s) * 1000) / GEE);
+const stopG = () => {
+  const T = S.target;
+  if (!T) return 0;
+  return (S.rel * S.rel) / (2 * Math.max(0.5, len(sub(T.p, S.p)) - 1.5) * 1000) / GEE;
+};
 function wrapText(s, n) {
   const out = [''];
   for (const w of String(s).toUpperCase().split(' ')) {
@@ -564,10 +666,10 @@ function drawWords(a) {
   const { P, x, y, w, h } = WORDS,
     l = x - w / 2 + 0.01,
     t = y + h / 2;
-  text.write(P, a[0], l, t - 0.012, 0.0225, /TORP|RAIL|AIR|HAVE|SEE|FREEZ|OUT$|LOST|GONE/.test(a[0]) ? RED : HOT, 1);
+  text.write(P, a[0], l, t - 0.012, 0.0225, /TORP|RAIL|AIR|HAIL|COLL|FREEZ|OUT$|LOST|GONE/.test(a[0]) ? RED : HOT, 1);
   line(P, l, t - 0.041, x + w / 2 - 0.01, t - 0.041, DIM, 1);
   a[1].filter(Boolean).forEach((q, i) => text.write(P, q, l, t - 0.05 - i * 0.021, 0.0148, INK, 1));
-  if (!power()) return;
+  if (!power() || S.mode === 'port' || S.mode === 'dock') return;
   // how far off you can be seen from the side, as a plain number
   const E = bright(S, S.nose + 90),
     far = 100 * Math.sqrt(E / R.faint);
@@ -576,57 +678,82 @@ function drawWords(a) {
 }
 // ---------- the way there: one line, from the moon to the station
 function drawRoute() {
-  const { P, x, y, w, h } = ROUTE;
-  if (!power()) return;
-  const X = (s) => x - w / 2 + 0.022 + (w - 0.044) * clamp(1 - s / R.far, 0, 1),
-    Y = y + 0.014,
-    me = X(S.s);
-  line(P, X(R.far), Y, X(0), Y, DIM, 1, 0.0012);
-  line(P, X(R.far), Y, me, Y, INK, 1, 0.002);
-  disc(P, X(R.far), Y, 0.008, PALE, 0.8, 0.0012, 18);
-  line(P, X(R.far), Y, X(R.shadow), Y + 0.01, PALE, 0.35, 0.001);
-  line(P, X(R.far), Y, X(R.shadow), Y - 0.01, PALE, 0.35, 0.001);
-  for (const m of [-1, 1]) line(P, X(0) + m * 0.006, Y - 0.008, X(0) + m * 0.006, Y + 0.008, GREEN, 1, 0.0018);
-  for (const c of S.ships) {
-    if (c.kind === 'station' || c.known < 1) continue;
-    const q = clamp(c.x / 130, -1, 1) * 0.042,
-      col = c.kind === 'patrol' ? RED : PALE,
-      a = X(c.s);
-    for (const [i, j] of [
-      [1, 0],
-      [0, 1],
-      [-1, 0],
-      [0, -1],
-    ])
-      line(P, a + i * 0.005, Y - q + j * 0.005, a + -j * 0.005, Y - q + i * 0.005, col, 1, 0.0014);
-    if (c.kind === 'patrol') line(P, a, Y - q, a, Y, col, 0.3, 0.0008);
-  }
-  // the last place you can start stopping at 3 g
-  if (S.need > 0.2 && S.s > 0 && S.mode === 'run') {
-    const b = X(S.need);
-    line(P, b, Y - 0.016, b, Y + 0.016, S.spare < 25 ? RED : HOT, S.spare < 25 ? beat(8) : 0.9, 0.0016);
-    text.write(P, 'BURN', b, Y + 0.031, 0.0125, S.spare < 25 ? RED : HOT, 0.9, 0.5);
-  }
-  disc(P, me, Y, 0.0055, HOT, 1, 0.0022, 14);
-  const dock = S.mode === 'dock' || S.mode === 'paid',
-    T0 = y + h / 2 - 0.01,
-    B = y - h / 2,
+  const { P, x, y, w, h } = ROUTE,
     l = x - w / 2 + 0.01,
-    r = x + w / 2 - 0.01;
-  text.write(P, dock ? Math.max(0, S.port?.p[2] ?? 0).toFixed(0) + ' M' : km(Math.abs(S.s)) + ' KM', l, T0, 0.022, HOT, 1);
-  text.write(P, dock ? (S.port?.v[2] ?? 0).toFixed(1) + ' M/S' : Math.abs(S.v).toFixed(0) + ' KM/S', r, T0, 0.022, HOT, 1, 1);
-  text.write(P, 'DAY ' + (1 + Math.floor(S.out / 86400)) + '  ' + mins((S.out % 86400) / 60), l, B + 0.026, 0.0155, INK, 0.85);
-  const slow = S.warp < R.fast * 0.9 && !dock && S.mode !== 'dead';
+    r = x + w / 2 - 0.01,
+    t = y + h / 2 - 0.008,
+    B = y - h / 2,
+    T = S.target;
+  if (!power()) return;
+  // the hold
+  for (let i = 0; i < holds(S); i++) {
+    const g = S.hold[i],
+      X = l + 0.013 + i * 0.03;
+    box(P, X, B + 0.02, 0.025, 0.022, g ? (GOODS[g].hot ? [1, 0.45, 0.2] : HOT) : DIM, g ? 1 : 0.6, 0.0014);
+    if (g)
+      text.write(
+        P,
+        GOODS[g].name[0] + (GOODS[g].name.split(' ')[1]?.[0] ?? ''),
+        X,
+        B + 0.0275,
+        0.0145,
+        GOODS[g].hot ? [1, 0.45, 0.2] : HOT,
+        1,
+        0.5,
+      );
+  }
+  text.write(P, S.cash + ' CR', r, B + 0.029, 0.0175, GREEN, 1, 1);
+  if (S.mode === 'dock') {
+    text.write(P, T?.name ?? '', l, t, 0.018, GREEN, 1);
+    text.write(P, Math.max(0, S.berth.p[2]).toFixed(0) + ' M', l, t - 0.03, 0.03, HOT, 1);
+    text.write(P, S.berth.v[2].toFixed(1) + ' M/S', r, t - 0.03, 0.03, S.berth.v[2] < 2 ? GREEN : HOT, 1, 1);
+    text.write(P, 'REAL TIME', r, t, 0.0145, INK, 0.9, 1);
+    return;
+  }
+  text.write(P, T ? T.name : 'TOUCH THE MAP', l, t, 0.018, T ? GREEN : INK, T ? 1 : 0.6);
   text.write(
     P,
-    dock || S.warp <= 1 ? 'REAL TIME' : 'TIME X' + Math.round(S.warp),
+    'TIME X' + Math.round(S.warp),
     r,
-    B + 0.026,
-    0.0155,
-    slow ? RED : INK,
-    0.85,
+    t,
+    0.0145,
+    S.warp < R.rates[S.rate] * 0.9 && S.mode === 'fly' ? RED : INK,
+    0.9,
     1,
   );
+  text.write(P, len(S.v).toFixed(len(S.v) < 10 ? 1 : 0) + ' KM/S', r, t - 0.026, 0.022, HOT, 1, 1);
+  if (!T) return;
+  const d = len(sub(T.p, S.p));
+  text.write(P, km(d) + ' KM', l, t - 0.026, 0.022, HOT, 1);
+  if (S.mode !== 'fly') return;
+  // the same distance as a bar: how much of it you need to stop, at 1 g and at 3
+  const Y = y - 0.004,
+    W = w - 0.03,
+    need = (S.rel * S.rel) / (2 * GEE) / 1000;
+  line(P, l, Y, l + W, Y, DIM, 1, 0.001);
+  const at = (q) => l + W * (1 - clamp(q / Math.max(1, d), 0, 1));
+  if (need > 0.15) {
+    line(P, at(need), Y, l + W, Y, INK, 0.7, 0.004);
+    line(P, at(need / 3), Y, l + W, Y, need / 3 > d ? RED : HOT, 1, 0.007);
+    text.write(P, '1 G', at(need), Y + 0.022, 0.0125, INK, 0.8, 0.5);
+    text.write(P, '3 G', at(need / 3), Y + 0.022, 0.0125, HOT, 0.9, 0.5);
+  }
+  for (const m of [-1, 1]) line(P, l + W + m * 0.003, Y - 0.008, l + W + m * 0.003, Y + 0.008, GREEN, 1, 0.0016);
+  // will you hit it, or go by?
+  const V = len(S.v),
+    u = sub(T.p, S.p),
+    miss = V > 0.5 ? Math.abs(u[0] * S.v[1] - u[1] * S.v[0]) / V : null,
+    ahead = V > 0.5 && u[0] * S.v[0] + u[1] * S.v[1] > 0;
+  text.write(
+    P,
+    V < 0.5 ? 'NOT MOVING' : !ahead ? 'GOING AWAY' : miss < 4 ? 'ON COURSE' : 'WIDE BY ' + km(miss),
+    l,
+    Y - 0.012,
+    0.0145,
+    ahead && miss < 4 ? GREEN : INK,
+    1,
+  );
+  if (ahead && V > 0.5) text.write(P, mins(((d / V) * 1000) / R.rates[S.rate]) + ' AWAY', r, Y - 0.012, 0.0145, INK, 0.9, 1);
 }
 // ---------- what keeps you alive
 function bars(s, list) {
@@ -662,15 +789,15 @@ function drawVital() {
   ]);
   const P = L;
   for (const [x, n, of] of [
-    [-0.14, S.juice, R.juice],
-    [0, S.papers, R.papers],
-    [0.14, S.flares, R.flares],
+    [-0.055, S.papers, 1],
+    [0.055, S.flares, R.flares],
+    [0.165, S.tubes, 2],
   ])
     for (let i = 0; i < of; i++)
       box(
         P,
         x - (of - 1) * 0.008 + i * 0.016,
-        -0.205,
+        -0.2,
         0.009,
         0.009,
         i < n ? HOT : DIM,
@@ -687,176 +814,296 @@ function drawGauge() {
     t = y + h / 2 - 0.009;
   text.write(P, S.g.toFixed(1) + ' G', l, t, 0.034, S.g > 3.4 ? RED : HOT, 1);
   const want = stopG(),
-    braking = S.mode === 'run' && S.v * S.s > 0 && Math.abs(turnTo(S.nose, S.s >= 0 ? 180 : 0)) < 40;
+    braking = S.mode === 'fly' && S.want === 'stop' && S.target && S.rel > 1;
   if (braking) {
     text.write(P, 'TO STOP', r, t - 0.002, 0.013, INK, 0.9, 1);
-    text.write(P, want.toFixed(1) + ' G', r, t - 0.017, 0.022, want > 8 ? RED : Math.abs(want - S.g) < 0.35 ? GREEN : HOT, 1, 1);
+    text.write(
+      P,
+      want.toFixed(1) + ' G',
+      r,
+      t - 0.017,
+      0.022,
+      want > R.top ? RED : Math.abs(want - S.g) < 0.35 ? GREEN : HOT,
+      1,
+      1,
+    );
   }
   bars({ P, x, y: y - 0.035, w, h: 0.07 }, [
     ['GAS', S.gas / R.gas, S.gas < 20, Math.round(S.gas) + '%'],
     ['ROUNDS', S.rounds, S.rounds < 0.2, Math.round(S.rounds * 100) + '%'],
   ]);
-  if (S.strain > 0.05) line(P, l, y - h / 2 + 0.008, l + (w - 0.02) * S.strain, y - h / 2 + 0.008, RED, 1, 0.006);
-  if (S.juiced > 0) text.write(P, 'JUICED ' + Math.ceil(S.juiced), r, t - 0.043, 0.013, GREEN, 1, 1);
 }
 // ---------- the table: how brightly you shine, which way, and who is standing in it
-const TOP = 250; // Mm from you to the edge
+const MID = -0.045;
+const view = () => (wide || S.mode === 'port' ? { c: [10, 34], k: 0.000385 } : { c: S.p, k: 0.00064 });
+const onMap = (p, v = view()) => [(p[0] - v.c[0]) * v.k, (p[1] - v.c[1]) * v.k];
+const fits = (q) => Math.abs(q[0]) < PLOT.w / 2 - 0.006 && Math.abs(q[1]) < PLOT.h / 2 - 0.006;
+// touch something on the map and that is where you are going
+function pickAt(x, y) {
+  let best = null;
+  for (const o of [...PORTS, ...S.wrecks, ...S.ships.filter((c) => c.seen)]) {
+    const q = onMap(o.seen ? o.seen.p : o.p),
+      d = Math.hypot(q[0] - x, q[1] - y) + (o.seen ? 0.004 : 0);
+    if (d < 0.032 && (!best || d < best.d)) best = { o, d };
+  }
+  if (!best || (S.mode === 'port' && best.o === S.port)) return;
+  act(S, 'target', best.o);
+  if (best.o.seen) act(S, 'dish', bear(sub(best.o.seen.p, S.p)));
+}
 function drawPlot() {
   if (!power()) return;
-  const s = PLOT,
-    k = (s.w / 2 - 0.01) / TOP,
-    mid = -0.045,
-    put = (b, r, z = mid) => {
-      const q = r * k;
-      return C.at(Math.sin(b * DEG) * q, -0.03 + Math.cos(b * DEG) * q, z);
+  if (S.mode === 'dock') return drawBerth(MID);
+  const v = view(),
+    L2 = (a, b, c, al, wd, z1 = MID, z2 = z1) => {
+      // clipped at the edge of the table
+      let t0 = 0,
+        t1 = 1;
+      for (const i of [0, 1])
+        for (const m of [-1, 1]) {
+          const p = m * (b[i] - a[i]),
+            q = (i ? PLOT.h : PLOT.w) / 2 - 0.005 - m * a[i];
+          if (Math.abs(p) < 1e-9) {
+            if (q < 0) return;
+          } else if (p > 0) t1 = Math.min(t1, q / p);
+          else t0 = Math.max(t0, q / p);
+        }
+      if (t0 >= t1) return;
+      const f = (t) => C.at(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, z1 + (z2 - z1) * t);
+      ink.add(f(t0), f(t1), c, al, wd);
     },
-    inside = (b, r) =>
-      Math.abs(Math.sin(b * DEG) * r * k) < s.w / 2 - 0.008 && Math.abs(-0.03 + Math.cos(b * DEG) * r * k) < s.h / 2 - 0.008,
-    seg = (b1, r1, b2, r2, c, al, wd, z1, z2) =>
-      inside(b1, r1) && inside(b2, r2) && ink.add(put(b1, r1, z1), put(b2, r2, z2), c, al, wd);
-  // rings, every 50,000 km
-  for (let r = 50; r <= 250; r += 50)
-    for (let i = 0; i < 72; i += 2) seg(i * 5, r, i * 5 + 5, r, INK, 0.28, 0.0007, -DEEP + 0.004, -DEEP + 0.004);
-  if (S.mode === 'dock' || S.mode === 'paid') {
-    drawBerth(mid);
-    return;
+    G = (a, b, c, al, wd, z1, z2) => L2(onMap(a, v), onMap(b, v), c, al, wd, z1, z2),
+    ring = (p, r, c, al, wd, n = 48, z = MID, dash = 1) => {
+      for (let i = 0; i < n; i += dash) {
+        const a = (i / n) * TAU,
+          b = ((i + 1) / n) * TAU;
+        G([p[0] + Math.sin(a) * r, p[1] + Math.cos(a) * r], [p[0] + Math.sin(b) * r, p[1] + Math.cos(b) * r], c, al, wd, z);
+      }
+    };
+  // the planet, its rings, the moons: anything you can hide behind is solid
+  const ball = (p, r, c) => {
+    for (let i = -4; i <= 4; i++) {
+      const h = i / 4.5,
+        q = Math.sqrt(1 - h * h) * r,
+        z = MID + Math.sqrt(1 - h * h) * Math.min(0.02, r * v.k) * 0.8;
+      G([p[0] - q, p[1] + h * r], [p[0] + q, p[1] + h * r], c, 0.5, 0.0009, z);
+    }
+    ring(p, r, c, 1, 0.0015, 40);
+  };
+  ball([0, 0], PLANET, [0.85, 0.66, 0.42]);
+  for (let r = RINGS[0]; r <= RINGS[1]; r += 8)
+    ring([0, 0], r, [0.7, 0.58, 0.42], r > 100 && r < 110 ? 0.1 : 0.3, 0.0009, 72, MID, 1);
+  for (const m of MOONS) {
+    ball(m.p, m.r, PALE);
+    const q = onMap(m.p, v);
+    if (!wide && fits(q)) text.write(C, m.name, q[0], q[1] - m.r * v.k - 0.004, 0.0125, PALE, 0.7, 0.5, 0.003);
   }
-  // the way you are falling
-  for (let r = 8; r < 250; r += 12)
-    seg(S.s >= 0 ? 0 : 180, r, S.s >= 0 ? 0 : 180, r + 6, GREEN, r < Math.abs(S.s) ? 0.5 : 0.08, 0.001);
-  if (Math.abs(S.s) < 250)
-    for (const m of [-1, 1])
-      ink.add(put(m * 1.2, Math.abs(S.s), mid - 0.012), put(m * 1.2, Math.abs(S.s), mid + 0.012), GREEN, 1, 0.002);
-  // your own light. Anyone inside it can see you
-  const hid = S.mode === 'moon',
-    lobe = [],
-    N = 64;
-  for (let i = 0; i <= N; i++) {
-    const b = (i / N) * 360,
-      e = bright(S, b),
-      want = 100 * Math.sqrt(e / R.faint);
-    lobes[i % N] = (lobes[i % N] ?? want) + (want - (lobes[i % N] ?? want)) * 0.18;
-    lobe.push([b, lobes[i % N]]);
-  }
-  const bad = !hid && S.ships.some((c) => c.kind === 'patrol' && c.known >= 1 && c.sig > R.faint),
-    col = hid ? PALE : bad ? [1, 0.35, 0.12] : INK;
-  for (const [f, z, al] of [
-    [1, 0, 1],
-    [0.97, 0.009, 0.4],
-    [0.97, -0.009, 0.4],
-    [0.88, 0.018, 0.25],
-    [0.88, -0.018, 0.25],
-    [0.7, 0.028, 0.16],
-  ])
-    for (let i = 0; i < N; i++)
-      seg(
-        lobe[i][0],
-        lobe[i][1] * f,
-        lobe[i + 1][0],
-        lobe[i + 1][1] * f,
-        col,
-        al * (hid ? 0.3 : 0.9),
-        f === 1 ? 0.002 : 0.001,
-        mid + z,
-        mid + z,
+  // ports. While you are shopping, each one shows what it pays for the thing you have picked
+  const shop = S.mode === 'port' && GOODS[S.pick],
+    here = shop ? price(S, S.port, S.pick) : 0;
+  for (const p of PORTS) {
+    const q = onMap(p.p, v);
+    if (!fits(q)) continue;
+    const at = S.target === p,
+      c = p === S.port && S.mode === 'port' ? HOT : GREEN;
+    box(C, q[0], q[1], 0.009, 0.009, c, 1, at ? 0.0034 : 0.0018, MID);
+    ink.add(C.at(q[0], q[1], MID), C.at(q[0], q[1], -DEEP + 0.003), c, 0.35, 0.0008);
+    if (at) disc(C, q[0], q[1], 0.013 + 0.002 * beat(4), GREEN, 1, 0.0016, 24, MID);
+    const left = q[0] > 0.1,
+      tx = q[0] + (left ? -0.011 : 0.011);
+    text.write(C, p.name, tx, q[1] + 0.0115, 0.0135, c, 0.95, left ? 1 : 0, 0.004);
+    if (shop && p !== S.port) {
+      const g = word(S, p, S.pick),
+        no = p.law && GOODS[S.pick].hot;
+      text.write(
+        C,
+        no ? 'BANNED' : String(g),
+        tx,
+        q[1] - 0.004,
+        no ? 0.0125 : 0.0145 + clamp((g / here - 1) * 0.006, -0.002, 0.008),
+        no ? DIM : g > here * 1.15 ? HOT : DIM,
+        1,
+        left ? 1 : 0,
+        0.004,
       );
-  for (let i = 0; i < N; i += 2)
-    for (let f = 0.1; f < 0.95; f += 0.16)
-      seg(
-        lobe[i][0],
-        lobe[i][1] * f,
-        lobe[i][0],
-        lobe[i][1] * (f + 0.05 + 0.03 * Math.sin(clock * 3 - f * 12)),
-        col,
-        (hid ? 0.08 : 0.3) * f,
-        0.0009,
-      );
-  // the ship
-  const a = S.nose * DEG,
-    z = 0.013,
-    pt = (x, y, h = 0) => C.at(Math.sin(a) * y + Math.cos(a) * x, -0.03 + Math.cos(a) * y - Math.sin(a) * x, mid + h);
-  for (const h of [-0.003, 0.003]) {
-    ink.add(pt(0, z, h), pt(z * 0.32, 0, h), HOT, 1, 0.0016);
-    ink.add(pt(0, z, h), pt(-z * 0.32, 0, h), HOT, 1, 0.0016);
-    ink.add(pt(z * 0.32, 0, h), pt(z * 0.32, -z * 0.9, h), HOT, 1, 0.0016);
-    ink.add(pt(-z * 0.32, 0, h), pt(-z * 0.32, -z * 0.9, h), HOT, 1, 0.0016);
-    ink.add(pt(z * 0.32, -z * 0.9, h), pt(-z * 0.32, -z * 0.9, h), HOT, 1, 0.0016);
+    }
   }
-  if (S.g > 0.05)
-    for (const m of [-0.3, 0, 0.3])
-      ink.add(pt(m * 0.01, -z), pt(m * 0.016, -z - 0.012 - 0.016 * S.g * (0.8 + 0.4 * Math.random())), [1, 0.9, 0.7], 1, 0.0024);
-  // the others
+  for (const w of S.wrecks) {
+    const q = onMap(w.p, v);
+    if (!fits(q)) continue;
+    for (const m of [-1, 1]) line(C, q[0] - 0.004, q[1] - 0.004 * m, q[0] + 0.004, q[1] + 0.004 * m, HOT, 1, 0.0018, MID);
+    if (S.target === w) disc(C, q[0], q[1], 0.012, GREEN, 1, 0.0016, 20, MID);
+  }
+  if (S.mode === 'port') return;
+  const me = onMap(S.p, v);
+  // your own light. Anyone inside it can see you, unless there is a moon in the way
+  const N = 64,
+    bad = S.ships.some((c) => c.known >= 1 && c.sig > R.faint && c.kind !== 'hauler'),
+    col = bad ? [1, 0.35, 0.12] : INK,
+    lobe = [];
+  for (let i = 0; i < N; i++) {
+    const want = 100 * Math.sqrt(bright(S, (i / N) * 360) / R.faint);
+    lobes[i] = (lobes[i] ?? want) + (want - (lobes[i] ?? want)) * 0.18;
+    const b = dir((i / N) * 360);
+    lobe.push([b[0] * lobes[i] * v.k, b[1] * lobes[i] * v.k]);
+  }
+  for (const [f, z, al] of wide
+    ? [[1, 0, 0.8]]
+    : [
+        [1, 0, 1],
+        [0.97, 0.009, 0.4],
+        [0.97, -0.009, 0.4],
+        [0.88, 0.018, 0.25],
+        [0.88, -0.018, 0.25],
+      ])
+    for (let i = 0; i < N; i++) {
+      const a = lobe[i],
+        b = lobe[(i + 1) % N];
+      L2(
+        [me[0] + a[0] * f, me[1] + a[1] * f],
+        [me[0] + b[0] * f, me[1] + b[1] * f],
+        col,
+        al * 0.9,
+        f === 1 ? 0.0018 : 0.001,
+        MID + z,
+      );
+    }
+  // which way you are listening
+  const e = dir(S.dish);
+  G(S.p, [S.p[0] + e[0] * 1500, S.p[1] + e[1] * 1500], HOT, 0.28, 0.0008);
+  // where you are going to be: a tick for every ten seconds of yours
+  const V = len(S.v),
+    T0 = R.rates[S.rate] * 10;
+  if (V > 0.3) {
+    const c = S.crash ? RED : [1, 0.95, 0.85],
+      end = Math.min(S.crash?.t ?? 1e9, T0 * 12);
+    G(S.p, [S.p[0] + (S.v[0] * end) / 1000, S.p[1] + (S.v[1] * end) / 1000], c, 0.9, 0.0013);
+    const n = [-S.v[1] / V, S.v[0] / V];
+    for (let i = 1; i * T0 < end; i++) {
+      const p = [S.p[0] + (S.v[0] * i * T0) / 1000, S.p[1] + (S.v[1] * i * T0) / 1000],
+        h = 0.0035 / v.k;
+      G([p[0] - n[0] * h, p[1] - n[1] * h], [p[0] + n[0] * h, p[1] + n[1] * h], c, 0.9, 0.0012);
+    }
+  }
+  if (S.target) {
+    const to = S.target.seen ? S.target.seen.p : S.target.p;
+    if (S.via) (G(S.p, S.via, GREEN, 0.5, 0.001), G(S.via, to, GREEN, 0.5, 0.001));
+    else G(S.p, to, GREEN, 0.3, 0.0008);
+  }
+  // you
+  if (fits(me)) {
+    const a = S.nose * DEG,
+      z = 0.011,
+      pt = (x, y, h = 0) => C.at(me[0] + Math.sin(a) * y + Math.cos(a) * x, me[1] + Math.cos(a) * y - Math.sin(a) * x, MID + h);
+    for (const h of [-0.003, 0.003])
+      for (const [p, q] of [
+        [
+          [0, z],
+          [z * 0.36, -z * 0.7],
+        ],
+        [
+          [0, z],
+          [-z * 0.36, -z * 0.7],
+        ],
+        [
+          [z * 0.36, -z * 0.7],
+          [-z * 0.36, -z * 0.7],
+        ],
+      ])
+        ink.add(pt(...p, h), pt(...q, h), HOT, 1, 0.0018);
+    if (S.g > 0.05)
+      for (const m of [-0.3, 0, 0.3])
+        ink.add(
+          pt(m * 0.009, -z * 0.8),
+          pt(m * 0.014, -z - 0.01 - 0.01 * S.g * (0.8 + 0.4 * Math.random())),
+          [1, 0.9, 0.7],
+          1,
+          0.0022,
+        );
+  }
+  // everybody else: where you last had them. The older that is, the fainter
   for (const c of S.ships) {
-    if (c.kind === 'station') continue;
-    const r = range(S, c),
-      b = bearing(S, c);
-    if (c.known < 1) {
-      // only a direction
-      if (S.heard.some((h) => h.c === c))
-        for (let q = 30; q < 250; q += 14) seg(b, q, b, q + 5, c.kind === 'patrol' ? RED : PALE, 0.5, 0.001);
+    const col = c.kind === 'hauler' ? PALE : RED,
+      now = S.heard.some((h) => h.c === c);
+    if (c.known < 1 && now) {
+      const d = dir(c.b);
+      for (let q = 30; q < 420; q += 22)
+        G([S.p[0] + d[0] * q, S.p[1] + d[1] * q], [S.p[0] + d[0] * (q + 9), S.p[1] + d[1] * (q + 9)], col, 0.45, 0.001);
+    }
+    if (!c.seen) continue;
+    const old = S.out - c.seen.at;
+    if (old > 14000) {
+      c.seen = null;
       continue;
     }
-    if (!inside(b, r)) {
-      let q = r;
-      while (q > 20 && !inside(b, q)) q -= 4;
-      ink.add(put(b, q - 9), put(b, q), c.kind === 'patrol' ? RED : PALE, 0.7, 0.002);
-      continue;
-    }
-    const p = C.to(put(b, r)),
-      col = c.kind === 'patrol' ? RED : PALE,
-      g = 0.0075;
+    const al = 1 - old / 15000,
+      p = now ? c.p : [c.seen.p[0] + (c.seen.v[0] * old) / 1000, c.seen.p[1] + (c.seen.v[1] * old) / 1000],
+      q = onMap(p, v);
+    if (!fits(q)) continue;
+    const g = 0.006;
     for (const [i, j] of [
       [1, 0],
       [0, 1],
       [-1, 0],
       [0, -1],
     ])
-      line(C, p[0] + i * g, p[1] + j * g, p[0] - j * g, p[1] + i * g, col, 1, 0.0022, mid);
-    ink.add(put(b, r), put(b, r, -DEEP + 0.004), col, 0.4, 0.0008);
-    if (c.kind !== 'patrol') continue;
-    // how sure it is of you closes round it like a clock
+      line(C, q[0] + i * g, q[1] + j * g, q[0] - j * g, q[1] + i * g, col, al, now ? 0.002 : 0.001, MID);
+    if (len(c.seen.v) > 1) G(p, [p[0] + c.seen.v[0] * 0.9, p[1] + c.seen.v[1] * 0.9], col, al * 0.7, 0.001);
+    if (S.target === c) disc(C, q[0], q[1], 0.011, GREEN, 1, 0.0016, 20, MID);
+    if (c.kind === 'hauler') continue;
     const n = Math.round(clamp(c.a, 0, 1) * 24);
     for (let i = 0; i < n; i++) {
       const u = (i / 24) * TAU,
-        v = ((i + 0.8) / 24) * TAU;
+        w = ((i + 0.8) / 24) * TAU;
       line(
         C,
-        p[0] + Math.sin(u) * 0.015,
-        p[1] + Math.cos(u) * 0.015,
-        p[0] + Math.sin(v) * 0.015,
-        p[1] + Math.cos(v) * 0.015,
+        q[0] + Math.sin(u) * 0.013,
+        q[1] + Math.cos(u) * 0.013,
+        q[0] + Math.sin(w) * 0.013,
+        q[1] + Math.cos(w) * 0.013,
         c.a > 0.6 ? RED : INK,
-        1,
-        0.0022,
-        mid,
+        al,
+        0.002,
+        MID,
       );
     }
-    const sw = S.time - c.swept;
-    if (sw < 1.6)
-      for (let i = -5; i < 5; i++) {
-        const q = r * (1 - sw / 1.6);
-        seg(b, q, b, Math.max(0, q - 9), RED, 0.9 - sw * 0.4, 0.003);
-      }
-    if (c.sig > R.faint)
-      for (let q = 12; q < r - 10; q += 10)
-        seg(b, q, b, q + 4, HOT, 0.35 + 0.5 * Math.max(0, Math.sin(q * 0.1 - clock * 7)), 0.0014);
+    if (c.sig > R.faint && now) G(p, S.p, HOT, 0.2 + 0.3 * beat(7), 0.0012);
   }
-  // a torpedo has a long way to come, so the table bends: the last of it takes up most of the room
   for (const t of S.torps) {
-    const r = 12 + 215 * clamp(Math.log(1 + t.eta / 6) / Math.log(1 + 1600 / 6), 0, 1);
-    seg(t.b, r, t.b, r + 9, [1, 1, 0.9], 1, 0.0045);
-    for (let q = r + 9; q < 245; q += 9) seg(t.b, q, t.b, q + 5, RED, 0.6, 0.0012);
-    if (inside(t.b, r)) {
-      const p = C.to(put(t.b, r));
-      text.write(C, t.eta > 60 ? mins(t.eta) : t.eta.toFixed(0) + ' S', p[0] + 0.01, p[1] + 0.02, 0.017, RED, 1, 0, 0.004);
-    }
+    if (!t.p) continue;
+    const d = sub(t.p, S.p),
+      far = len(d),
+      r = Math.max(far, 0.02 / v.k),
+      p = [S.p[0] + (d[0] / (far || 1)) * r, S.p[1] + (d[1] / (far || 1)) * r],
+      q = onMap(p, v);
+    G(p, S.p, RED, 0.7, 0.0012);
+    if (!fits(q)) continue;
+    disc(C, q[0], q[1], 0.004, [1, 1, 0.9], 1, 0.0035, 10, MID);
+    text.write(C, t.eta > 60 ? mins(t.eta) : t.eta.toFixed(0) + ' S', q[0] + 0.009, q[1] + 0.02, 0.017, RED, 1, 0, 0.004);
   }
-  if (S.time - S.flareAt < 14 && S.flareCold) disc(C, 0.03, -0.045, 0.004 + 0.003 * beat(17), [1, 0.9, 0.6], 1, 0.003, 10, mid);
+  for (const t of S.mine) {
+    const q = onMap(t.c.p, v);
+    if (fits(q)) text.write(C, mins(t.eta), q[0] + 0.01, q[1] - 0.004, 0.0145, GREEN, 1, 0, 0.004);
+  }
+  if (S.time - (S.pingAt ?? -99) < 2) ring(S.p, (S.time - S.pingAt) * 170, [0.4, 0.9, 1], 1 - (S.time - S.pingAt) / 2, 0.002, 64);
+  const half = 100;
+  text.write(C, wide ? '' : '100,000 KM', PLOT.w / 2 - 0.012, -PLOT.h / 2 + 0.03, 0.0125, INK, 0.8, 1, 0.004);
+  if (!wide)
+    line(
+      C,
+      PLOT.w / 2 - 0.012 - half * v.k,
+      -PLOT.h / 2 + 0.012,
+      PLOT.w / 2 - 0.012,
+      -PLOT.h / 2 + 0.012,
+      INK,
+      0.8,
+      0.0014,
+      0.002,
+    );
 }
 const lobes = [];
 // lining up, seen from behind
 function drawBerth(mid) {
-  const q = S.port;
+  const q = S.berth;
   if (!q) return;
   const k = 0.0032,
     cx = clamp(q.p[0] * k, -0.22, 0.22),
@@ -887,8 +1134,7 @@ const X = Outside(ren, MAIN.w, MAIN.h),
 pic.position.set(...M.at(0, 0, 0.0005));
 pic.quaternion.copy(M.q);
 room.add(pic);
-let shotAt = 0,
-  eyeB = 0,
+let eyeB = 0,
   bangAt = -99,
   bangP = [0, 0, -1];
 const dirOf = (b, e = 0) => [Math.sin(b * DEG) * Math.cos(e), Math.sin(e), -Math.cos(b * DEG) * Math.cos(e)],
@@ -897,19 +1143,20 @@ const dirOf = (b, e = 0) => [Math.sin(b * DEG) * Math.cos(e), Math.sin(e), -Math
 const torpDir = (t) => dirOf(t.b, Math.sin(S.time * 0.8 + t.ph * 2) * 0.05 * clamp(1.5 - t.eta / 60, 0.1, 1));
 function watching() {
   const t = S.torps[0];
-  if (S.mode === 'dock' || S.mode === 'paid') return t && t.eta < 11 ? t.b : 0;
+  if (S.mode === 'dock') return t && t.eta < 11 ? t.b : 0;
+  if (S.mode === 'port') return 0;
   return t && (t.eta < 120 || S.on) ? t.b : S.nose;
 }
 function film(dt) {
   const w = watching();
   eyeB = wrap(eyeB + turnTo(eyeB, w) * (1 - Math.exp(-dt * (S.torps[0] ? 3.5 : 12))));
   const U = pic.material.uniforms;
-  U.on.value = power() ? (S.mode === 'paid' ? Math.max(0.15, 1 - (S.time - S.at) / 5) : 1) : 0;
+  U.on.value = power() ? 1 : 0;
   U.k.value = (clock * 13) % 10;
   U.bad.value = Math.max(0, 1 - (S.time - (S.jolt?.at ?? -9)) / 0.7) * 0.9;
   if (!power()) return;
-  shotAt = clock;
-  const dock = S.mode === 'dock' || S.mode === 'paid',
+  const dock = S.mode === 'dock' || S.mode === 'port',
+    wreckd = S.mode === 'dock' && S.berth.o.kind === 'wreck',
     u = X.u,
     c = X.cam,
     shake = S.g * 0.0009 + Math.max(0, 1 - (S.time - (S.jolt?.at ?? -9)) / 1.2) * 0.02 + (S.firing ? 0.002 : 0);
@@ -924,42 +1171,47 @@ function film(dt) {
   u.up.value.set(e[4], e[5], e[6]);
   u.f.value.set(-e[8], -e[9], -e[10]);
   u.tan.value.set(ty * c.aspect, ty);
-  u.planet.value.set(70, -22, -(S.s + 165));
-  u.moon.value.set(-8.2, 1.5, -(S.s - 889));
+  // at a berth you face it, whichever way that is on the map
+  const turned = dock ? bear([-S.p[0], -S.p[1]]) - 24 : 0,
+    out = (p, h) => {
+      const d = [p[0] - S.p[0], p[1] - S.p[1]],
+        a = -turned * DEG;
+      return [d[0] * Math.cos(a) + d[1] * Math.sin(a), h, -(d[1] * Math.cos(a) - d[0] * Math.sin(a))];
+    };
+  u.planet.value.set(...out([0, 0], -16));
+  const m = MOONS.reduce((a, b) => (len(sub(a.p, S.p)) - a.r * 6 < len(sub(b.p, S.p)) - b.r * 6 ? a : b));
+  u.moon.value.set(...out(m.p, -1.5));
+  u.mr.value = m.r;
   u.time.value = clock;
-  X.st.visible = dock;
+  X.st.visible = dock && !wreckd;
+  X.hulk.visible = wreckd;
   if (dock) {
-    const q = S.port.p;
-    X.st.position.set(q[0], q[1], -q[2] - 0.9);
+    const q = S.berth?.p ?? [0, 0, 0],
+      o = wreckd ? X.hulk : X.st;
+    // tied up, you get the view from somebody else's camera
+    if (S.mode === 'port') {
+      o.position.set(-60 + Math.sin(clock * 0.03) * 60, -30, -520);
+      o.rotation.set(0.12, 0.75 + Math.sin(clock * 0.02) * 0.35, 0);
+    } else {
+      o.position.set(q[0], q[1], -q[2] - 0.9);
+      o.rotation.set(0, 0, wreckd ? clock * 0.02 : 0);
+    }
+    X.wear((S.mode === 'port' ? S.port : S.berth.o).look ?? 0);
     X.ring.rotation.z = clock * 0.05;
     X.leadM.visible = clock % 1 < 0.7;
-    X.hatch.material.color.setHex(S.mode === 'paid' && S.time - S.at > 2 ? 0xffc070 : 0x1a0e05);
   }
   const I = X.lines;
   I.start();
   if (!dock) {
-    // the others are only ever a light. One that moves, if you know where to look
-    for (const s of S.ships) {
-      if (s.known < 1 || s.kind === 'station') continue;
-      const d = dirOf(bearing(S, s)),
-        k = s.kind === 'patrol' ? 0.9 : 0.5;
-      I.add(
-        d.map((x) => x * 900),
-        d.map((x, i) => x * 900 + (i === 1 ? 1.3 * k : 0)),
-        [1, 0.9, 0.8],
-        k,
-        1.6,
-      );
-    }
-    if (S.s < 60)
-      I.add(
-        [0, 0, -900],
-        [0, clamp(40 / Math.max(1, Math.abs(S.s)), 1, 14), -900],
-        [0.8, 1, 0.85],
-        1,
-        clamp(40 / Math.max(1, Math.abs(S.s)), 1.4, 14),
-      );
-    // grit going by, and only when you are moving
+    // everything else is only ever a light, unless you get very close
+    const star = (p, c, k, z) => {
+      if (blocked(S.p, p)) return;
+      const d = dirOf(bear(sub(p, S.p)), -0.004).map((x) => x * 900);
+      I.add(d, [d[0], d[1] + z, d[2]], c, k, z * 1.2);
+    };
+    for (const s of S.ships)
+      if (s.known >= 1 && s.r < 420) star(s.p, s.g ? [0.7, 0.85, 1] : [1, 0.9, 0.8], s.g ? 1 : 0.5, s.g ? 2.6 : 1.2);
+    for (const p of [...PORTS, ...S.wrecks]) star(p.p, [0.8, 1, 0.85], 1, clamp(60 / Math.max(2, len(sub(p.p, S.p))), 1.2, 16));
   }
   for (const t of S.torps) {
     const d = torpDir(t),
@@ -1042,8 +1294,20 @@ function drawMain(cur) {
     return;
   }
   const dock = S.mode === 'dock';
-  if (S.mode === 'paid') return;
+  if (S.mode === 'port') return;
   text.write(P, 'CAMERA ' + three(eyeB), l, t, 0.016, INK, 0.8);
+  if (S.target && !dock) {
+    const q = seenAt(dirOf(bear(sub(S.target.p, S.p)), 0));
+    if (q && Math.abs(q[0]) < w / 2 - 0.03) {
+      for (const m of [-1, 1]) line(P, q[0] + m * 0.018, q[1], q[0] + m * 0.03, q[1], GREEN, 0.9, 0.0016);
+      text.write(P, S.target.name, q[0], q[1] + 0.045, 0.016, GREEN, 0.9, 0.5);
+    }
+  }
+  // and the way you are really falling
+  if (!dock && len(S.v) > 0.5) {
+    const q = seenAt(dirOf(bear(S.v), 0));
+    if (q && Math.abs(q[0]) < w / 2 - 0.03) disc(P, q[0], q[1], 0.011, HOT, 0.8, 0.0014, 18);
+  }
   const f = S.torps[0];
   if (f) {
     const q = seenAt(torpDir(f)),
@@ -1060,7 +1324,7 @@ function drawMain(cur) {
     text.write(P, 'TORPEDO', w / 2 - 0.018, t, 0.026, RED, beat(7), 1);
   }
   if (dock) {
-    const q = S.port,
+    const q = S.berth,
       far = q.p[2],
       p = seenAt([q.p[0], q.p[1], -Math.max(1, far)]),
       ok = q.off < 1.6,
@@ -1115,60 +1379,21 @@ const things = [];
       );
     },
     0.04,
-    [-0.34, 0.02, -0.3],
+    [-0.6, 0.25, 0],
   );
-  mk(
-    (w) => {
-      w.box(null, 0, 0, 0, 0.014, 0.15, 0.006, STEEL);
-      w.put(new T.TorusGeometry(0.014, 0.005, 6, 12), STEEL, new T.Matrix4().makeTranslation(0, 0.085, 0));
-      w.put(new T.TorusGeometry(0.014, 0.005, 6, 9, 4.4), STEEL, new T.Matrix4().makeTranslation(0, -0.085, 0));
-    },
-    0.05,
-    [0.42, 0.2, -0.36],
-  );
-  mk(
-    (w) => (
-      w.tube(null, 0, 0, 0, 0.0045, 0.12, [0.7, 0.35, 0.05], 8),
-      w.tube(null, 0, 0, 0.064, 0.001, 0.01, [0.1, 0.1, 0.1], 8, 0.0045)
-    ),
-    0.02,
-    [0.2, -0.02, -0.28],
-  );
-  mk(
-    (w) => (
-      w.tube(null, 0, 0, 0, 0.036, 0.03, [0.42, 0.42, 0.44], 22),
-      w.tube(null, 0, 0, 0, 0.02, 0.032, [0.08, 0.07, 0.06], 18)
-    ),
-    0.035,
-    [-0.5, 0.36, -0.2],
-  );
-  // a photograph, and a little plastic animal somebody gave you
-  mk(
-    (w) => (
-      w.box(null, 0, 0, 0, 0.09, 0.07, 0.0012, [0.8, 0.78, 0.7]),
-      w.box(null, 0, 0.004, 0.0008, 0.078, 0.05, 0.0006, [0.2, 0.32, 0.42]),
-      w.box(null, 0, -0.01, 0.0014, 0.078, 0.02, 0.0004, [0.5, 0.42, 0.25])
-    ),
-    0.03,
-    [0.5, 0.06, -0.14],
-  );
-  mk(
-    (w) => {
-      const c = [0.16, 0.42, 0.2];
-      w.box(null, 0, 0, 0, 0.05, 0.026, 0.022, c);
-      w.box(null, 0.032, 0.02, 0, 0.03, 0.016, 0.015, c, 0, 0.4);
-      w.box(null, -0.038, 0.003, 0, 0.04, 0.009, 0.009, c, 0, -0.2);
-      for (const a of [-0.014, 0.014]) for (const b of [-0.007, 0.007]) w.box(null, a, -0.02, b, 0.009, 0.02, 0.007, c);
-    },
-    0.03,
-    [0.08, 0.2, -0.46],
-  );
-  for (let i = 0; i < 6; i++)
-    mk((w) => (w.tube(null, 0, 0, 0.008, 0.006, 0.004, STEEL, 6), w.tube(null, 0, 0, 0, 0.003, 0.016, STEEL, 8)), 0.01, [
-      (Math.random() - 0.5) * 1.2,
-      Math.random() * 0.5,
-      -0.5 + Math.random() * 0.4,
-    ]);
+  // somebody gave you this. It is glued down
+  const toy = new T.Group(),
+    w = Weld(),
+    c = [0.16, 0.42, 0.2];
+  w.box(null, 0, 0, 0, 0.05, 0.026, 0.022, c);
+  w.box(null, 0.032, 0.02, 0, 0.03, 0.016, 0.015, c, 0, 0.4);
+  w.box(null, -0.038, 0.003, 0, 0.04, 0.009, 0.009, c, 0, -0.2);
+  for (const a of [-0.014, 0.014]) for (const b of [-0.007, 0.007]) w.box(null, a, -0.02, b, 0.009, 0.02, 0.007, c);
+  w.done(toy, lam());
+  toy.position.set(...F.at(0.5, 0.2, 0.012));
+  toy.position.y += 0.03;
+  toy.rotation.y = -0.7;
+  room.add(toy);
 }
 D.props = {
   take(o) {
@@ -1216,6 +1441,8 @@ function float(dt) {
         const D2 = Math.max(0.05, DV.lengthSq());
         v.addScaledVector(DV, (dt * 0.22) / (D2 * Math.sqrt(D2)));
       }
+      // nothing hangs about between you and the screens
+      if (p.z < -0.05 && Math.abs(p.x) < 0.72) v.x += (p.x < 0 ? -1 : 1) * dt * 0.25;
       v.multiplyScalar(Math.exp(-dt * 0.06));
       v.clampLength(0, 3.4);
     }
@@ -1345,8 +1572,6 @@ const fear = () =>
     : clamp(
         (S.torps[0] ? (S.torps[0].eta < 15 ? 0.7 : 0.35) : 0) +
           (S.holes.length ? 0.35 : 0) +
-          S.strain * 0.7 +
-          (S.juiced > 60 ? 0.3 : 0) +
           (S.g > 3 ? 0.3 : 0) +
           (S.temp < 0 ? -S.temp / 40 : 0) +
           (S.worst || 0) * 0.15,
@@ -1379,9 +1604,14 @@ function frame(now) {
   if (started) tick(S, dt);
   for (const x of S.ev.splice(0)) {
     if (x.startsWith('v:')) {
-      if (x === 'v:h1' || x === 'v:h5') snd.quiet();
       snd.say(x.slice(2));
       continue;
+    }
+    if (x === 'save' || x === 'sold' || (x === 'crate' && S.mode === 'port')) keep(save(S));
+    if (x === 'wreck' || x === 'sleep') keep(null);
+    if (x === 'save') {
+      patched.clear();
+      if (x === 'save') continue;
     }
     snd.play(x);
     const k = { slug: 1.6, hit: 2.4, frag: 0.8, bump: 1.4, clamps: 1, puff: 0.35, cut: 0.3, trip: 0.3, wreck: 3 }[x];
@@ -1389,11 +1619,11 @@ function frame(now) {
     if (x === 'kill' || x === 'burst' || x === 'hit') ((bangAt = clock), (bangP = dirOf(S.lastB ?? eyeB)));
     if (x === 'whip') film.whip = clock;
     if (x === 'patch') for (const h of HOLES) if (h.g.visible && !S.holes.some((q) => q.i === h.i)) patched.add(h.i);
-    if (x === 'newrun' || x === 'restart') (patched.clear(), (lobes.length = 0), snd.quiet());
+    if (x === 'restart') (patched.clear(), (lobes.length = 0), snd.quiet());
     if (x === 'slug' || x === 'hit' || x === 'frag')
       for (const h of S.holes)
         if (S.time - h.at < 0.1)
-          for (let i = 0; i < 26; i++) {
+          for (let i = 0; i < 9; i++) {
             const q = HOLES[h.i];
             emit(
               q.p,
@@ -1444,9 +1674,10 @@ function frame(now) {
     b.quaternion.setFromUnitVectors(DV.set(0, 1, 0), V.normalize());
     b.material.uniforms.k.value = 0.8 + 0.2 * Math.sin(clock * 3 + h.i);
   }
+  film(dt);
   const a = advice();
   if (power()) {
-    drawWater();
+    S.mode === 'port' ? drawMarket() : drawWater();
     drawRoute();
   }
   drawWords(a);
@@ -1454,7 +1685,7 @@ function frame(now) {
   drawGauge();
   drawPlot();
   drawMain(cur);
-  if (a[2] && ctl[a[2]] && started) {
+  if (a[2] && ctl[a[2]] && started && (hints || S.mode === 'dead')) {
     const c = ctl[a[2]];
     D.halo(c, GREEN, 0.4 + 0.6 * beat(5));
     if (c.lid && !c.open) D.halo(c, GREEN, beat(5), 0.012);
@@ -1482,7 +1713,7 @@ function frame(now) {
           ? 2
           : S.sol > 0.5
             ? 2
-            : S.ships.some((c) => c.state === 'hostile') && S.mode === 'run'
+            : S.ships.some((c) => c.state === 'hostile') && S.mode === 'fly'
               ? 1
               : 0);
   flick += ((shake > 0.4 && Math.random() < 0.5 ? 0.15 : 1) - flick) * Math.min(1, dt * 30);
@@ -1516,7 +1747,7 @@ function frame(now) {
           power() && works(S, 'dish')
             ? {
                 hiss: 0.18 + 0.5 * Math.min(1, S.g * 0.4),
-                drive: e?.c.kind === 'patrol' ? e.n * 0.35 : 0,
+                drive: e && e.c.kind !== 'torpedo' && e.c.kind !== 'port' ? e.n * 0.35 : 0,
                 screw: e?.c.kind === 'torpedo' ? e.n : 0,
               }
             : null,
@@ -1527,13 +1758,17 @@ function frame(now) {
       fans: S.reactor ? 1 : 0,
       fear: F0,
       time: clock,
-      dread: S.mode === 'run' ? clamp((S.worst || 0) * 0.8 + (S.torps.length ? 0.4 : 0), 0, 1) : S.torps.length ? 0.6 : 0.05,
+      dread:
+        S.mode === 'fly'
+          ? clamp((S.worst || 0) * 0.8 + (S.torps.length ? 0.4 : 0) + (S.crash?.t < 5000 ? 0.4 : 0), 0, 1)
+          : S.torps.length
+            ? 0.6
+            : 0.05,
       pulse: F0 > 0.3 ? F0 : 0,
       creak: Math.abs((S.reactor ? 21 : -20) - S.temp) > 12,
     },
     dt,
   );
-  film(dt);
   ren.render(scene, cam);
 }
 let placed = false,
@@ -1667,6 +1902,8 @@ if (location.hash === '#test')
     },
     go: (v = true) => (started = v),
     advice,
+    PORTS,
+    zoom: () => (wide = !wide),
     get pit() {
       return room.position.toArray();
     },
