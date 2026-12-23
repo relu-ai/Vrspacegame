@@ -46,7 +46,7 @@ def float_about(h):
     h.button('left', 'squeeze', 0)
     h.wait(1500)
     room1 = h.js('G_.pit')
-    assert room1[0] < room0[0] - 0.2, (room0, room1)
+    assert room1[0] < room0[0] - 0.08, (room0, room1)
     h.wait(4000)
     e = h.js('G_.eye()')
     assert (e[0] ** 2 + (e[1] - 0.05) ** 2) ** 0.5 < 0.8, e

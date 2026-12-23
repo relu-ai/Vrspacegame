@@ -1,6 +1,6 @@
 // DRIFT: the cabin. No window, no camera. Everything you know comes through the dish and the screens.
 import { T, FONT, Lines, Glyphs, Panel, Weld } from '../can/kit.js';
-import { worn } from '../can/dress.js';
+import { worn, hose } from '../can/dress.js';
 import { cabin } from './module.js';
 import { Deck, TAU, DEG, clamp, STEEL, KNOB, REDP, BONE, INK, GREEN } from '../run/deck.js';
 import * as snd from './voice.js';
@@ -33,7 +33,7 @@ const WHITE = [1, 0.97, 0.92],
   RED = [1, 0.18, 0.22],
   DIM = [0.14, 0.32, 0.29],
   HULL = [0.07, 0.073, 0.08],
-  PLATE = [0.23, 0.235, 0.24];
+  PLATE = [0.105, 0.12, 0.145];
 const ren = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 ren.setClearColor(0x010102);
 ren.xr.enabled = true;
@@ -65,14 +65,16 @@ const sky = new T.HemisphereLight(0xa8c0e0, 0x1a0f08, 0.3),
   aft = new T.PointLight(0xfff0dc, 0, 3, 1.4);
 aft.position.set(0.5, 0.75, 1.0);
 bulb.position.set(-0.5, 0.75, -0.2);
-screenL.position.set(0, 0.12, -0.6);
+screenL.position.set(0, 0.05, -0.45);
 room.add(sky, bulb, screenL, aft);
-// ---------- surfaces
-const M = Panel([0, 0.31, -1.0], 0.16, 0), // the scope
-  F = Panel([0, -0.2, -0.66], -0.5, 0),
-  C = Panel([0, -0.5, -0.38], -1.1, 0),
-  L = Panel([-0.7, -0.1, -0.36], -0.12, 0.98),
-  Q = Panel([0.7, -0.1, -0.36], -0.12, -0.98),
+// ---------- surfaces. Three tall displays across the front, a warning strip above them, a pedestal of buttons below, a console either side
+const PL = Panel([-0.47, 0.04, -0.6], 0.08, 0.55),
+  PC = Panel([0, 0.06, -0.76], 0.08, 0),
+  PR = Panel([0.47, 0.04, -0.6], 0.08, -0.55),
+  G = Panel([0, 0.4, -0.7], 0.55, 0), // the glareshield, with the warning lights
+  PP = Panel([0, -0.37, -0.47], -0.95, 0), // the pedestal
+  SL = Panel([-0.46, -0.33, -0.17], -1.0, 0.25), // left console: power and the drive
+  SR = Panel([0.46, -0.33, -0.17], -1.0, -0.25), // right console: the thrusters
   B = Panel([0, 0.2, 1.55], 0, Math.PI); // behind you, facing forward
 // ---------- every screen is drawn flat into one picture, then shown on the glass a dot at a time
 const AW = 3,
@@ -106,19 +108,20 @@ function screen(name, P, x, y, w, h, tx, ty) {
     r: [(tx * PX) / AW, (ty * PX) / AH, ((tx + nw) * PX) / AW, ((ty + nh) * PX) / AH],
   };
 }
-const SCOPE = screen('scope', M, 0, 0, 1.22, 0.44, 0, 0),
-  MAP = screen('map', C, 0, 0, 0.5, 0.37, 860, 0),
+// the three displays, and the log behind you. Each display screen sits to one side of its housing, the button stack on the other
+const MW = 0.3,
+  MH = 0.38,
+  SCL = screen('mfdl', PL, 0.04, 0.02, MW, MH, 0, 0),
+  SCC = screen('mfdc', PC, -0.04, 0.02, MW, MH, 230, 0),
+  SCR = screen('mfdr', PR, -0.04, 0.02, MW, MH, 460, 0),
   LOG = screen('log', B, 0, 0, 0.62, 0.42, 1230, 0),
-  NAV = screen('nav', F, -0.36, 0.065, 0.3, 0.2, 0, 340),
-  WORDS = screen('words', F, 0, 0.065, 0.36, 0.2, 230, 340),
-  SEEN = screen('seen', F, 0.36, 0.065, 0.3, 0.2, 490, 340),
-  VITAL = screen('vital', L, 0.06, 0.2, 0.27, 0.17, 720, 340),
-  GAUGE = screen('gauge', Q, 0.06, 0.2, 0.27, 0.17, 930, 340),
-  SCREENS = [SCOPE, MAP, LOG, NAV, WORDS, SEEN, VITAL, GAUGE];
+  SCREENS = [SCL, SCC, SCR, LOG];
+for (const s of [SCL, SCR, LOG]) s.bg = [0.012, 0.04, 0.06];
+SCC.bg = [0.004, 0.014, 0.02];
 const LCD = {
   vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   // one sample per dot, split into red, green and blue stripes with dark gaps. Far off, the stripes blur into an even glow rather than shimmer
-  fragmentShader: `uniform sampler2D map;uniform vec4 r;uniform vec2 n;uniform float on;varying vec2 v;
+  fragmentShader: `uniform sampler2D map;uniform vec4 r;uniform vec2 n;uniform float on;uniform vec3 bg;varying vec2 v;
 void main(){vec2 px=v*n,f=fract(px),c=floor(px)+.5;vec2 uv=r.xy+(r.zw-r.xy)*c/n,u2=r.xy+(r.zw-r.xy)*v;
 vec3 k=textureLod(map,u2,0.).rgb;
 vec2 o=vec2(.0012,0.);
@@ -128,15 +131,17 @@ vec3 m=vec3(smoothstep(0.,.18,s)*smoothstep(1.,.82,s),smoothstep(1.,1.18,s)*smoo
 m*=smoothstep(.05,.18,f.y)*smoothstep(.95,.82,f.y);
 float w=max(fwidth(px.x),fwidth(px.y));m=mix(m,vec3(.33),clamp((w-.3)/.45,0.,1.));m=mix(vec3(1.),m*3.,.3);
 vec3 off=vec3(.006,.011,.013)*(m.r+m.g+m.b)+vec3(.006,.009,.01)*(1.-v.y);
-gl_FragColor=vec4((k*m*1.25+g*.3+off)*on,1.);}`,
+gl_FragColor=vec4((k*m*1.25+g*.3+off+bg*(.8+.2*v.y))*on,1.);}`,
 };
 const glassOf = new Map();
+for (const s of SCREENS) s.z = s.P === B ? 0.0025 : 0.0248;
 for (const s of SCREENS) {
   const m = new T.Mesh(
     new T.PlaneGeometry(s.w, s.h),
     new T.ShaderMaterial({
       ...LCD,
       uniforms: {
+        bg: { value: new T.Vector3(...(s.bg ?? [0, 0, 0])) },
         map: { value: rt.texture },
         r: { value: new T.Vector4(...s.r) },
         n: { value: new T.Vector2(s.nw, s.nh) },
@@ -144,7 +149,7 @@ for (const s of SCREENS) {
       },
     }),
   );
-  m.position.set(...s.P.at(s.x, s.y, 0.0025));
+  m.position.set(...s.P.at(s.x, s.y, s.z));
   m.quaternion.copy(s.P.q);
   room.add(m);
   glassOf.set(s, m);
@@ -257,12 +262,14 @@ function fall(s, x, y, w, h) {
   atlas.add(m);
   return m;
 }
-const ZB = { x: 0, y: 0.05, w: 0.9, h: 0.2 },
-  WB = { x: 0, y: -0.115, w: 0.9, h: 0.05 },
-  zoomFall = fall(SCOPE, ZB.x, ZB.y, ZB.w, ZB.h),
-  allFall = fall(SCOPE, WB.x, WB.y, WB.w, WB.h);
+// the scope's two falls: the band round the dish, and the whole sky underneath
+const ZB = { x: 0.012, y: 0.0, w: 0.262, h: 0.2 },
+  WB = { x: 0.012, y: -0.118, w: 0.262, h: 0.032 },
+  zoomFall = fall(SCC, ZB.x, ZB.y, ZB.w, ZB.h),
+  allFall = fall(SCC, WB.x, WB.y, WB.w, WB.h);
 allFall.material.uniforms.c.value = 180;
 allFall.material.uniforms.span.value = 360;
+let span = 40;
 let wAt = -1;
 function water() {
   if (S.waterAt === wAt) return;
@@ -283,12 +290,12 @@ function black(P, x, y, z, w, h) {
   room.add(m);
 }
 const hole = (s) => [s.x, s.y, s.w, s.h];
+// the glareshield, the pedestal, the side consoles and the log, each a plate. The displays build their own housings
 for (const [P, w, h, s] of [
-  [M, 1.36, 0.6, [SCOPE]],
-  [F, 1.16, 0.42, [NAV, WORDS, SEEN]],
-  [C, 0.64, 0.47, [MAP]],
-  [L, 0.46, 0.6, [VITAL]],
-  [Q, 0.46, 0.6, [GAUGE]],
+  [G, 1.3, 0.11, []],
+  [PP, 0.56, 0.52, []],
+  [SL, 0.4, 0.46, []],
+  [SR, 0.4, 0.46, []],
   [B, 0.76, 0.56, [LOG]],
 ]) {
   weld.plate(P, w, h, 0.02, PLATE, s.map(hole));
@@ -296,100 +303,217 @@ for (const [P, w, h, s] of [
     black(P, q.x, q.y, -0.0005, q.w + 0.004, q.h + 0.004);
     weld.plate(P, q.w + 0.018, q.h + 0.018, 0.007, KNOB, [[0, 0, q.w - 0.002, q.h - 0.002]], 0.01, q.x, q.y, 0.009);
   }
-  for (const x of w > 0.9 ? [-1, -0.34, 0.34, 1] : [-1, 1])
+  for (const x of [-1, 1])
     for (const y of [-1, 1]) weld.tube(P, x * (w / 2 - 0.014), y * (h / 2 - 0.012), 0.004, 0.0048, 0.004, STEEL, 6);
 }
 // ---------- the module round you
 const { LED } = cabin(room, weld);
+// the consoles stand off the racks on struts
 for (const m of [-1, 1]) {
-  weld.box(M, m * 0.71, 0, -0.004, 0.036, 0.46, 0.02, KNOB);
-  for (const y of [-0.24, 0.24]) weld.box(M, m * 0.71, y, 0.006, 0.042, 0.02, 0.022, STEEL);
-  // the consoles stand off the racks on struts
-  weld.box(null, m * 0.6, 0.31, -1.15, 0.04, 0.04, 0.2, STEEL);
-  weld.box(null, m * 0.82, -0.1, -0.36, 0.22, 0.04, 0.04, STEEL);
+  weld.box(null, m * 0.62, 0.05, -1.0, 0.05, 0.05, 0.55, STEEL);
+  weld.box(null, m * 0.75, -0.35, -0.2, 0.25, 0.05, 0.05, STEEL);
+  weld.box(null, m * 0.12, -0.72, -0.45, 0.05, 0.42, 0.05, STEEL);
 }
+weld.box(null, 0, 0.5, -0.95, 1.2, 0.05, 0.5, [0.08, 0.09, 0.11]);
 // ---------- the controls
 const D = Deck({ ren, scene, cam, room, weld, snd }),
   { ctl, tag } = D,
   sw = (k) => (v) => act(S, k, v),
   go = (k) => (v) => v && act(S, k),
   beat = (f = 5) => 0.5 + 0.5 * Math.sin(clock * f);
-D.toggle('reactor', L, -0.15, 0.19, 'REACTOR', () => S.reactor && S.mode !== 'dead', sw('reactor'), { big: 1.5 });
+// ---------- caption buttons: square, backlit, the legend on the cap
+const CAPS = [],
+  LIT = [1, 0.9, 0.72],
+  UNLIT = [0.8, 0.8, 0.78];
+function cap(name, P, x, y, w, h, word, o = {}) {
+  const z0 = o.z ?? 0;
+  weld.box(P, x, y, 0.002 + z0, w + 0.008, h + 0.008, 0.006, [0.035, 0.037, 0.042]);
+  const b = D.part(P, x, y, z0, (q) => q.box(null, 0, 0, 0.009, w, h, 0.014, [0.13, 0.13, 0.14]));
+  let lid = null;
+  if (o.guard) {
+    const gw = w + 0.016,
+      gh = h + 0.016;
+    lid = D.part(P, x, y + gh / 2, 0.004, (q) => {
+      for (const m of [-1, 1]) q.box(null, (m * gw) / 2, -gh / 2, 0.012, 0.003, gh, 0.024, REDP);
+      for (const m of [0, 1]) q.box(null, 0, -m * gh, 0.012, gw + 0.003, 0.003, 0.024, REDP);
+      for (const m of [-1, 0, 1]) q.box(null, (m * gw) / 3.2, -gh / 2, 0.023, 0.0035, gh, 0.003, REDP);
+    });
+  }
+  const c = D.add(name, P, x, y, Math.max(w, h) / 2 + 0.006, {
+    ...b,
+    kind: 'button',
+    lid,
+    open: !o.guard,
+    word,
+    w,
+    h,
+    col: o.col ?? LIT,
+    z0,
+    ...o,
+    down(c) {
+      if (!c.open) {
+        c.open = true;
+        c.shut = D.clock + 7;
+        return 'cover';
+      }
+      c.held = true;
+      c.shut = D.clock + 4;
+      c.press?.(true);
+    },
+    up(c) {
+      if (c.held) c.press?.(false);
+      c.held = false;
+    },
+    pose(c, dt) {
+      c.z = (c.z ?? 0) + ((c.held ? -0.006 : 0) - (c.z ?? 0)) * (1 - Math.exp(-dt * 40));
+      c.g.position.set(...P.at(x, y, c.z + z0));
+      c.v = power() ? (c.lit?.() ?? 0) : 0;
+      c.m.material.emissive.setRGB(...c.col).multiplyScalar(0.22 * c.v);
+      if (c.lid) {
+        if (c.open && c.shut < D.clock && !c.held) ((c.open = false), snd.play('cover'));
+        c.la = (c.la ?? 0) + ((c.open ? -2 : 0) - (c.la ?? 0)) * (1 - Math.exp(-dt * 16));
+        D.turn(c.lid, [1, 0, 0], c.la);
+      }
+    },
+  });
+  CAPS.push(c);
+  return c;
+}
+// a light with a legend that is not a button: the warning panel
+const LAMPS = [];
+function lamp(P, x, y, w, h, word, state) {
+  weld.box(P, x, y, 0.002, w + 0.006, h + 0.006, 0.006, [0.035, 0.037, 0.042]);
+  const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: 0x0a0a0b }));
+  m.position.set(...P.at(x, y, 0.0062));
+  m.quaternion.copy(P.q);
+  room.add(m);
+  LAMPS.push({ P, x, y, w, h, word, state, m });
+}
+const capText = Glyphs(1400, room, true);
+const fitH = (ls, w, h, k) => Math.min(h * k, w / (Math.max(...ls.map((l) => l.length)) * 0.6));
+function legends() {
+  capText.start();
+  for (const c of CAPS) {
+    if (!c.word) continue;
+    const ls = c.word.split('\n'),
+      h = fitH(ls, c.w * 0.92, c.h, ls.length > 1 ? 0.34 : 0.42),
+      v = c.v ?? 0,
+      col = UNLIT.map((u, i) => u + (c.col[i] - u) * v);
+    ls.forEach((l, i) =>
+      capText.write(
+        c.P,
+        l,
+        c.x,
+        c.y + (ls.length * h * 1.25) / 2 - i * h * 1.25 - h * 0.12,
+        h,
+        col,
+        0.8 + 0.2 * v,
+        0.5,
+        (c.z ?? 0) + 0.0165 + (c.z0 ?? 0),
+      ),
+    );
+  }
+  for (const l of LAMPS) {
+    const st = power() ? l.state() : 0,
+      col = [null, [1, 0.62, 0.1], [1, 0.16, 0.12], [0.3, 1, 0.5]][st],
+      on = st ? (st === 2 ? 0.55 + 0.45 * beat(7) : 1) : 0;
+    l.m.material.color.setRGB(...(col ?? [0.04, 0.04, 0.045])).multiplyScalar(col ? 0.35 * on : 1);
+    const ls = l.word.split('\n'),
+      h = fitH(ls, l.w, l.h, ls.length > 1 ? 0.3 : 0.4);
+    ls.forEach((q, i) =>
+      capText.write(
+        l.P,
+        q,
+        l.x,
+        l.y + (ls.length * h * 1.25) / 2 - i * h * 1.25 - h * 0.12,
+        h,
+        col ?? [0.42, 0.42, 0.42],
+        col ? on : 0.75,
+        0.5,
+        0.008,
+      ),
+    );
+  }
+  capText.end();
+}
+// a grab handle, standing off a panel
+const handle = (P, x0, y0, x1, y1, out = 0.045) =>
+  hose(
+    weld,
+    [
+      P.at(x0, y0, 0),
+      P.at(x0 + (x1 - x0) * 0.04, y0 + (y1 - y0) * 0.04, out),
+      P.at(x1 - (x1 - x0) * 0.04, y1 - (y1 - y0) * 0.04, out),
+      P.at(x1, y1, 0),
+    ],
+    0.0085,
+    [0.6, 0.61, 0.63],
+    0,
+    0,
+  );
+// grab handles: in front of the displays, on the pedestal, along the consoles. Anything near one can be taken hold of
+const rail = (pts) => hose(weld, pts, 0.0095, [0.62, 0.63, 0.66], 0, 0);
+for (const m of [-1, 1]) {
+  rail([
+    [m * 0.245, -0.2, -0.74],
+    [m * 0.25, -0.17, -0.66],
+    [m * 0.25, 0.3, -0.66],
+    [m * 0.245, 0.33, -0.74],
+  ]);
+  rail([
+    [m * 0.3, -0.18, -0.58],
+    [m * 0.3, -0.12, -0.5],
+    [m * 0.3, -0.3, -0.36],
+    [m * 0.3, -0.42, -0.38],
+  ]);
+}
+rail([SL.at(-0.18, -0.2, 0), SL.at(-0.18, -0.2, 0.05), SL.at(-0.18, 0.2, 0.05), SL.at(-0.18, 0.2, 0)]);
+rail([SR.at(0.18, -0.2, 0), SR.at(0.18, -0.2, 0.05), SR.at(0.18, 0.2, 0.05), SR.at(0.18, 0.2, 0)]);
+// ---------- left console: power, breakers, the drive
+D.toggle('reactor', SL, -0.07, 0.15, 'REACTOR', () => S.reactor && S.mode !== 'dead', sw('reactor'), { big: 1.5 });
 [
-  ['drive', -0.15, 'DRIVE'],
-  ['gyro', -0.05, 'GYRO'],
-  ['dish', 0.05, 'DISH'],
-  ['guns', 0.15, 'GUNS'],
+  ['drive', -0.12, 'DRIVE'],
+  ['gyro', -0.04, 'GYRO'],
+  ['dish', 0.04, 'DISH'],
 ].forEach(([k, x, t]) =>
   D.toggle(
     'b_' + k,
-    L,
+    SL,
     x,
-    0.03,
+    -0.03,
     t,
     () => !S.trip[k],
     () => act(S, 'reset', k),
     { trip: k },
   ),
 );
-tag(L, 'BREAKERS', -0.205, 0.093, 0.0145, BONE, 0);
-for (const [k, x, t, col, lit] of [
-  ['ping', -0.13, 'RADAR', [0.2, 0.5, 0.55], () => (S.time - (S.pingAt ?? -99) < 1 ? 1 : 0.15)],
-  ['flare', 0.0, 'FLARE', [0.75, 0.4, 0.05], () => (S.flares ? 0.3 : 0)],
-  ['torpedo', 0.13, 'TORPEDO', [0.7, 0.08, 0.05], () => (S.tubes ? (S.lock?.on && S.lock.c === S.h ? beat(6) : 0.35) : 0)],
-])
-  D.button(k, L, x, -0.13, t, col, { guard: true, size: 0.02, press: go(k), lit });
-for (const [k, x, t] of [
-  ['go', -0.5, 'GO THERE'],
-  ['stop', -0.4, 'STOP'],
-  ['face', -0.3, 'FACE IT'],
-])
-  D.button(k, F, x, -0.11, t, [0.25, 0.55, 0.5], {
-    size: 0.02,
-    press: go(k),
-    lit: () => (S.want === k && S.mode === 'fly' ? 0.8 : 0.04),
-  });
-// the dial. Most of the game is this: turn it slowly, and watch the scope
-D.knob('dial', F, -0.13, -0.125, 0.056, 'DISH', () => S.dish, sw('dish'), 0.32);
-D.knob('course', F, 0.05, -0.12, 0.03, 'COURSE', () => (S.want === 'hold' ? S.head : S.nose), sw('course'), 0.5);
-D.button('time', F, 0.16, -0.11, 'TIME', [0.4, 0.45, 0.5], {
-  size: 0.02,
-  press: go('time'),
-  lit: () => [0.08, 0.35, 0.8][S.rate],
-});
-D.toggle('guns', F, 0.27, -0.105, 'GUNS', () => S.guns, sw('guns'));
 D.toggle(
-  'clamps',
-  F,
-  0.45,
-  -0.105,
-  'CLAMPS',
-  () => S.mode === 'port',
-  () => act(S, 'clamps'),
-  { big: 1.2 },
+  'b_guns',
+  SL,
+  -0.12,
+  -0.15,
+  'GUNS',
+  () => !S.trip.guns,
+  () => act(S, 'reset', 'guns'),
+  { trip: 'guns' },
 );
-let zoom = 0;
-const ZOOMS = ['SYSTEM', 'LOCAL', 'NEAR'];
-D.button('zoom', C, 0.286, -0.13, 'ZOOM', [0.3, 0.5, 0.46], {
-  size: 0.016,
-  press: (v) => v && (zoom = (zoom + 1) % 3),
-  lit: () => 0.15 + zoom * 0.3,
-});
-D.lever('drive', Q, -0.15, -0.2, 0.18, () => S.thr, sw('drive'));
-D.stick('push', Q, 0.07, -0.08, 'THRUSTERS', sw('push'), () => S.push);
+tag(SL, 'BREAKERS', -0.155, 0.035, 0.013, BONE, 0);
+D.lever('drive', SL, 0.12, -0.19, 0.16, () => S.thr, sw('drive'));
 for (const [v, t, c] of [
   [0, 'OFF', BONE],
   [0.25, '1 G', BONE],
   [0.5, '2 G', INK],
   [1, '4 G', [1, 0.35, 0.25]],
 ])
-  tag(Q, t, -0.1, -0.2 + v * 0.38 + 0.008, 0.015, c, 0);
-tag(Q, 'DRIVE', -0.15, 0.262, 0.017);
+  tag(SL, t, 0.165, -0.19 + v * 0.35 + 0.008, 0.014, c, 0);
+tag(SL, 'DRIVE', 0.12, 0.215, 0.016);
+// ---------- right console: the thrusters, and the guide
+D.stick('push', SR, -0.04, 0.03, 'THRUSTERS', sw('push'), () => S.push);
 D.toggle(
   'guide',
-  Q,
-  0.17,
-  -0.235,
+  SR,
+  0.1,
+  -0.16,
   'GUIDE',
   () => guide.on,
   (v) => {
@@ -399,9 +523,58 @@ D.toggle(
     keepGuide();
   },
 );
-// touch the strip under the scope to throw the dish round. Touch the map to choose where to go
-D.glass('strip', { P: M, x: WB.x, y: WB.y, w: WB.w, h: WB.h + 0.02 }, (x) => act(S, 'dish', ((x / WB.w + 0.5) * 360) % 360));
-D.glass('map', MAP, (x, y) => pickAt(x, y), { drag: null });
+// ---------- the pedestal: flying, the dish, and the weapons
+const want = (k) => () => (S.want === k && S.mode === 'fly' ? 1 : 0),
+  CW_ = 0.076,
+  CH_ = 0.05;
+cap('go', PP, -0.135, 0.2, CW_, CH_, 'GO\nTHERE', { press: go('go'), lit: want('go') });
+cap('stop', PP, -0.045, 0.2, CW_, CH_, 'STOP', { press: go('stop'), lit: want('stop') });
+cap('face', PP, 0.045, 0.2, CW_, CH_, 'FACE\nIT', { press: go('face'), lit: want('face') });
+cap('time', PP, 0.135, 0.2, CW_, CH_, 'TIME', { press: go('time'), lit: () => [0.15, 0.5, 1][S.rate] });
+cap('clamps', PP, -0.135, 0.135, CW_, CH_, 'CLAMPS', {
+  press: (v) => v && act(S, 'clamps'),
+  lit: () => (S.mode === 'port' ? 1 : 0),
+  col: [0.45, 1, 0.55],
+});
+cap('guns', PP, -0.045, 0.135, CW_, CH_, 'GUNS\nARM', {
+  press: (v) => v && act(S, 'guns', !S.guns),
+  lit: () => (S.guns ? 1 : 0),
+  col: [1, 0.7, 0.25],
+});
+cap('ping', PP, 0.045, 0.135, CW_, CH_, 'RADAR', {
+  press: go('ping'),
+  lit: () => (S.time - (S.pingAt ?? -99) < 1 ? 1 : 0),
+  col: [0.5, 1, 0.9],
+});
+cap('flare', PP, 0.135, 0.135, CW_, CH_, 'FLARE', { press: go('flare'), lit: () => (S.flares ? 0.2 : 0), col: [1, 0.65, 0.2] });
+// the dial. Most of the game is this: turn it slowly, and watch the scope
+D.knob('dial', PP, -0.09, -0.04, 0.065, 'DISH', () => S.dish, sw('dish'), 0.32);
+D.knob('course', PP, 0.1, -0.01, 0.03, 'COURSE', () => (S.want === 'hold' ? S.head : S.nose), sw('course'), 0.5);
+cap('torpedo', PP, 0.12, -0.15, 0.09, 0.06, 'TORP\nFIRE', {
+  guard: true,
+  press: go('torpedo'),
+  lit: () => (S.tubes ? (S.lock?.on && S.lock.c === S.h ? beat(6) : 0.3) : 0),
+  col: [1, 0.25, 0.18],
+});
+// ---------- the warning strip on the glareshield
+let zoom = 0;
+const ZOOMS = ['SYSTEM', 'LOCAL', 'NEAR'];
+[
+  [
+    'MASTER\nCAUTION',
+    () => (S.holes.length || S.torps.length || S.hull < 0.4 || S.air < 0.5 || Object.values(S.trip).some(Boolean) ? 2 : 0),
+  ],
+  ['HULL', () => (S.hull < 0.4 ? 2 : S.hull < 0.8 ? 1 : 0)],
+  ['AIR', () => (S.holes.length ? 2 : S.air < 0.7 ? 1 : 0)],
+  ['COLD', () => (S.temp < -5 ? 2 : S.temp < 5 ? 1 : 0)],
+  ['CELL', () => (S.cell < 0.15 ? 2 : S.cell < 0.4 ? 1 : 0)],
+  ['BRKR', () => (Object.values(S.trip).some(Boolean) ? 1 : 0)],
+  ['TORP', () => (S.torps.length ? 2 : 0)],
+  ['RAIL', () => (S.sol > 0.25 ? 2 : 0)],
+  ['DRIVE\nLIT', () => (S.g > 0.05 ? 1 : 0)],
+  ['LOCK', () => (S.lock?.on ? 3 : 0)],
+  ['SAFE\nZONE', () => (S.safe ? 3 : 0)],
+].forEach(([t, f], i) => lamp(G, -0.55 + i * 0.11, 0, 0.096, 0.05, t, f));
 // ---------- ten places the hull can be opened, and what comes in
 const HOLES = [
   [-0.975, 0.42, -0.42],
@@ -520,234 +693,182 @@ function wrapText(t, n) {
 }
 const CLASS = { hunter: 'DRIVE', station: 'STATION', torpedo: 'TORPEDO', find: 'SIGNAL', body: 'BODY' };
 const nameOf = (h) => (h.kind === 'hunter' ? 'UNKNOWN' : h.kind === 'torpedo' ? 'TORPEDO' : (h.c.station ?? h.c.name));
-// ---------- the scope
+// ---------- the scope, on the middle display
 function drawScope(st) {
-  const s = SCOPE,
-    on = S.mode === 'fly' || S.mode === 'orbit';
+  const s = SCC,
+    on = S.mode === 'fly' || S.mode === 'orbit',
+    hw = s.w / 2,
+    hh = s.h / 2;
   zoomFall.visible = allFall.visible = on && works(S, 'dish');
-  if (S.mode === 'dead') {
-    tx(s, 'SIGNAL LOST', 0, 0.09, 0.04, RED, 1, 0.5);
-    wrapText(S.cause ?? '', 40).forEach((l, i) => tx(s, l.toUpperCase(), 0, 0.02 - i * 0.03, 0.02, WHITE, 0.9, 0.5));
-    if (S.time - S.at > 3) tx(s, 'REACTOR TO START AGAIN', 0, -0.12, 0.016, TEAL, 0.5 + 0.5 * beat(3), 0.5);
-    return;
-  }
   // the next thing to do, along the bottom, while the guide is on
   if (st)
-    wrapText(st.t, 58)
-      .slice(0, 2)
-      .forEach((l, i) => tx(s, l, 0, -0.158 - i * 0.026, 0.021, TEAL, 0.65 + 0.35 * beat(3), 0.5));
+    wrapText(st.t, 30)
+      .slice(0, 3)
+      .forEach((l, i) => tx(s, l, 0, -hh + 0.042 - i * 0.016, 0.0135, TEAL, 0.65 + 0.35 * beat(3), 0.5));
+  if (S.mode === 'dead') {
+    tx(s, 'SIGNAL LOST', 0, 0.12, 0.03, RED, 1, 0.5);
+    wrapText(S.cause ?? '', 20).forEach((l, i) => tx(s, l.toUpperCase(), 0, 0.06 - i * 0.024, 0.017, WHITE, 0.9, 0.5));
+    if (S.time - S.at > 3) tx(s, 'REACTOR TO RESTART', 0, -0.06, 0.016, TEAL, 0.5 + 0.5 * beat(3), 0.5);
+    return;
+  }
   if (S.mode === 'port') {
     const p = S.port;
-    corners(s, 0, 0, 1.1, 0.36, WHITE, 0.6, 0.06);
-    tx(s, p.station ?? p.name, 0, 0.1, 0.045, WHITE, 1, 0.5);
-    badge(s, 'CLAMPED', -0.06, 0.02, 0.022, TEAL);
-    tx(s, 'DISH STOWED', 0, -0.05, 0.016, WHITE, 0.45, 0.5);
-    if (S.job)
-      tx(
-        s,
-        'JOB: ' + S.job.crates + ' CRATES ' + S.job.what + ' TO ' + (S.job.to.station ?? S.job.to.name),
-        0,
-        -0.1,
-        0.02,
-        WHITE,
-        0.9,
-        0.5,
+    corners(s, 0, 0.03, s.w - 0.02, 0.26, WHITE, 0.6, 0.08);
+    wrapText(p.station ?? p.name, 12).forEach((l, i) => tx(s, l, 0, 0.13 - i * 0.034, 0.028, WHITE, 1, 0.5));
+    badge(s, 'CLAMPED', -0.045, 0.045, 0.018, TEAL);
+    if (S.job) {
+      tx(s, 'JOB', 0, 0.0, 0.015, TEAL, 1, 0.5);
+      wrapText(S.job.crates + ' crates ' + S.job.what + ' to ' + (S.job.to.station ?? S.job.to.name), 22).forEach((l, i) =>
+        tx(s, l.toUpperCase(), 0, -0.022 - i * 0.022, 0.016, WHITE, 0.9, 0.5),
       );
+    }
     return;
   }
   if (S.mode === 'dock') return drawBerth(s);
   if (!works(S, 'dish')) {
-    tx(s, 'DISH', 0, 0.06, 0.04, RED, beat(4), 0.5);
-    tx(s, 'BREAKER OPEN', 0, 0.0, 0.02, RED, 0.8, 0.5);
+    tx(s, 'DISH', 0, 0.05, 0.04, RED, beat(4), 0.5);
+    tx(s, 'BREAKER OPEN', 0, -0.01, 0.018, RED, 0.8, 0.5);
     return;
   }
   const Z = ZB,
     W = WB,
     c = S.dish,
-    span = 40,
-    xOf = (b) => (turnTo(c, b) / span) * Z.w;
+    xOf = (b) => Z.x + (turnTo(c, b) / span) * Z.w,
+    Lk = S.lock;
   zoomFall.material.uniforms.c.value = c;
-  // the band: corners, a tick every five degrees, a number every ten
-  corners(s, Z.x, Z.y, Z.w, Z.h, WHITE, 0.7, 0.08);
-  for (let d = Math.ceil((c - 20) / 5) * 5; d <= c + 20; d += 5) {
-    const x = xOf(d),
-      big = d % 10 === 0;
-    ln(s, x, Z.y + Z.h / 2, x, Z.y + Z.h / 2 + (big ? 0.012 : 0.006), WHITE, 0.6);
-    if (big) tx(s, three(d), x, Z.y + Z.h / 2 + 0.028, 0.0155, WHITE, 0.6, 0.5);
-  }
-  chevron(s, 0, Z.y + Z.h / 2 + 0.042, 0.012, RED, 1);
-  for (let y = -Z.h / 2; y < Z.h / 2; y += 0.012) ln(s, 0, Z.y + y, 0, Z.y + y + 0.004, RED, 0.35);
-  // known things wear their names. Nothing else does
-  for (const h of S.heard) {
-    if (Math.abs(turnTo(c, h.b)) > 19) continue;
-    const x = xOf(h.b);
-    if (h.kind === 'torpedo') {
-      diamond(s, x, Z.y - Z.h / 2 - 0.012, 0.008, RED, beat(9), true);
-      tx(s, 'TORPEDO', x, Z.y - Z.h / 2 - 0.024, 0.0155, RED, 1, 0.5);
-    } else if (h.kind !== 'hunter' && (h.c.known ?? 1) >= 1) {
-      ln(s, x, Z.y - Z.h / 2, x, Z.y - Z.h / 2 - 0.008, TEAL, 0.8);
-      tx(s, nameOf(h), x, Z.y - Z.h / 2 - 0.012, 0.014, TEAL, 0.75, 0.5);
-    }
-  }
-  // the lock
-  const Lk = S.lock;
-  if (Lk && Math.abs(turnTo(c, Lk.b)) < 20) {
-    const x = xOf(Lk.b),
-      col = Lk.kind === 'torpedo' || Lk.kind === 'hunter' ? RED : TEAL;
-    if (Lk.on) {
-      corners(s, x, Z.y, 0.05, Z.h - 0.02, col, 1, 0.3, 0.003);
-      diamond(s, x, Z.y + Z.h / 2 - 0.02, 0.009, col, 1, true);
-    } else {
-      const k = Lk.k,
-        w = 0.16 - 0.1 * k;
-      corners(s, x, Z.y, w, Z.h - 0.02 - (1 - k) * 0.04, WHITE, 0.4 + 0.6 * k, 0.25, 0.002);
-    }
-  }
-  // the whole sky, small, underneath
-  corners(s, W.x, W.y, W.w, W.h, WHITE, 0.5, 0.1);
-  const xW = (b) => W.x + (wrap(b) / 360 - 0.5) * W.w;
-  for (const d of [0, 90, 180, 270]) {
-    tx(s, three(d), xW(d), W.y - W.h / 2 - 0.006, 0.011, WHITE, 0.55, 0.5);
-    ln(s, xW(d), W.y - W.h / 2, xW(d), W.y - W.h / 2 - 0.004, WHITE, 0.55);
-  }
-  // where the dish is listening
-  const a = xW(c - 20),
-    b = xW(c + 20);
-  if (a < b) rect(s, (a + b) / 2, W.y, b - a, W.h + 0.008, WHITE, 0.9);
-  else
-    (rect(s, (a + W.w / 2) / 2, W.y, W.w / 2 - a, W.h + 0.008, WHITE, 0.9),
-      rect(s, (b - W.w / 2) / 2, W.y, b + W.w / 2, W.h + 0.008, WHITE, 0.9));
-  // the sun, which drowns everything near it
-  const sun = bear(sub([0, 0], S.p));
-  for (let d = -14; d <= 14; d += 2) {
-    const x = xW(sun + d);
-    ln(s, x - 0.003, W.y + W.h / 2 + 0.004, x + 0.003, W.y + W.h / 2 + 0.01, WHITE, 0.4);
-  }
-  tx(s, 'SUN', xW(sun), W.y + W.h / 2 + 0.024, 0.014, WHITE, 0.55, 0.5);
-  // your own nose, and your own drive, which is noise too
-  chevron(s, xW(S.nose), W.y - W.h / 2 - 0.022, 0.006, TEAL, 1, false);
-  for (const t of S.torps) diamond(s, xW(t.b), W.y, 0.007, RED, beat(9), true);
-  // the right-hand column: where the dish points, how sure it is
-  const rx = 0.535;
-  tx(s, 'BRG', rx, 0.19, 0.0155, WHITE, 0.6, 0.5);
-  rect(s, rx, 0.155, 0.13, 0.05, WHITE, 0.9);
-  tx(s, three(c), rx, 0.172, 0.034, WHITE, 1, 0.5);
+  zoomFall.material.uniforms.span.value = span;
+  // top: where the dish points, and how sure it is
+  tx(s, 'BRG', -hw + 0.008, hh - 0.008, 0.013, WHITE, 0.6);
+  tx(s, three(c), -hw + 0.008, hh - 0.024, 0.036, WHITE, 1);
   const snr = Lk ? (Lk.on ? (S.heard.find((h) => h.c === Lk.c)?.n ?? 0) / noise(S, Lk.b) : (Lk.snr ?? 0)) : 0;
-  tx(s, 'SNR', rx, 0.11, 0.0155, WHITE, 0.6, 0.5);
-  tx(s, snr.toFixed(2), rx, 0.093, 0.02, snr > 0.7 ? TEAL : WHITE, 1, 0.5);
+  tx(s, 'SNR', hw - 0.008, hh - 0.008, 0.013, WHITE, 0.6, 1);
+  tx(s, snr.toFixed(2), hw - 0.008, hh - 0.024, 0.024, snr > 0.7 ? TEAL : WHITE, 1, 1);
+  const lockCol = Lk && (Lk.kind === 'torpedo' || Lk.kind === 'hunter') ? RED : TEAL;
   if (Lk?.on) {
-    badge(s, 'LOCKED', rx, 0.045, 0.017, Lk.kind === 'torpedo' || Lk.kind === 'hunter' ? RED : TEAL, 0.5);
-    tx(s, CLASS[Lk.kind], rx, 0.012, 0.017, WHITE, 1, 0.5);
-    if (Lk.kind !== 'hunter' && Lk.kind !== 'torpedo') tx(s, far(range(S, Lk.c)), rx, -0.008, 0.014, WHITE, 0.7, 0.5);
-  } else if (Lk && Lk.k > 0.02) {
-    tx(s, 'ACQUIRE', rx, 0.05, 0.017, WHITE, 0.7, 0.5);
-    bar(s, rx - 0.06, 0.025, 0.12, 0.008, Lk.k, WHITE, 10);
-  } else tx(s, 'NO LOCK', rx, 0.05, 0.017, DIM, 1, 0.5);
-  // the left-hand column: the noise floor, rising as the drive lights
-  const lx = -0.535;
-  tx(s, 'FLOOR', lx, 0.19, 0.0155, WHITE, 0.6, 0.5);
-  for (let i = 0; i < 14; i++) {
-    const lit = i < Math.round((S.floor / 0.9) * 14);
-    fill(s, lx, 0.155 - i * 0.017, 0.05, 0.007, lit ? (i > 8 ? RED : TEAL) : DIM, lit ? 1 : 0.5);
-  }
-  tx(s, S.g > 0.05 ? 'DRIVE LIT' : 'DRIVE OFF', lx, -0.035, 0.0155, S.g > 0.05 ? RED : DIM, 1, 0.5);
-  // what wants your attention, top left
-  const t0 = S.torps[0];
-  if (t0) {
-    badge(s, 'TORPEDO', -0.6, -0.06, 0.016, RED, 0);
-    tx(s, when(t0.eta), -0.6, -0.085, 0.026, RED, 1, 0);
-  } else if (S.sol > 0.25) {
-    badge(s, 'RAIL', -0.6, -0.06, 0.016, RED, 0);
-    bar(s, -0.6, -0.09, 0.09, 0.008, S.sol, RED, 8);
-  } else if (S.crash && S.crash.t < 6 * 3600) {
-    badge(s, 'COLLISION', -0.6, -0.06, 0.014, RED, 0);
-    tx(s, when(S.crash.t), -0.6, -0.083, 0.02, RED, 1, 0);
-  }
-  // and the numbers along the bottom
-  if (!st)
+    badge(s, 'LOCKED', hw - 0.008, hh - 0.068, 0.017, lockCol, 1);
     tx(
       s,
-      'NOSE ' +
-        three(S.nose) +
-        '   CONTACTS ' +
-        S.heard.filter((h) => Math.abs(turnTo(c, h.b)) < 20).length +
-        '/' +
-        S.heard.length +
-        '   TIME X' +
-        Math.round(S.warp),
-      0,
-      -0.175,
-      0.017,
+      CLASS[Lk.kind] +
+        (Lk.kind !== 'hunter' && Lk.kind !== 'torpedo'
+          ? '  ' + nameOf(S.heard.find((h) => h.c === Lk.c) ?? { kind: Lk.kind, c: Lk.c })
+          : ''),
+      -hw + 0.008,
+      hh - 0.07,
+      0.014,
       WHITE,
-      0.75,
-      0.5,
+      1,
     );
+  } else if (Lk && Lk.k > 0.02) {
+    tx(s, 'ACQUIRING', -hw + 0.008, hh - 0.07, 0.014, WHITE, 0.8);
+    bar(s, 0.02, hh - 0.077, hw - 0.03, 0.01, Lk.k, WHITE, 10);
+  } else tx(s, 'NO LOCK', -hw + 0.008, hh - 0.07, 0.014, DIM, 1);
+  // the band: a tick every five degrees, a number every ten
+  corners(s, Z.x, Z.y, Z.w, Z.h, WHITE, 0.7, 0.08);
+  const step = span > 60 ? 15 : span > 30 ? 5 : 2;
+  for (let d = Math.ceil((c - span / 2) / step) * step; d <= c + span / 2; d += step) {
+    const x = xOf(d),
+      big = d % (step * 2) === 0;
+    ln(s, x, Z.y + Z.h / 2, x, Z.y + Z.h / 2 + (big ? 0.01 : 0.005), WHITE, 0.6);
+    if (big) tx(s, three(d), x, Z.y + Z.h / 2 + 0.022, 0.011, WHITE, 0.6, 0.5);
+  }
+  chevron(s, Z.x, Z.y + Z.h / 2 + 0.03, 0.009, RED, 1);
+  for (let y = -Z.h / 2; y < Z.h / 2; y += 0.012) ln(s, Z.x, Z.y + y, Z.x, Z.y + y + 0.004, RED, 0.35);
+  // known things wear their names. Nothing else does
+  let row = 0;
+  for (const h of S.heard) {
+    if (Math.abs(turnTo(c, h.b)) > span / 2 - 1) continue;
+    const x = xOf(h.b);
+    if (h.kind === 'torpedo') diamond(s, x, Z.y - Z.h / 2 + 0.01, 0.007, RED, beat(9), true);
+    else if (h.kind !== 'hunter' && (h.c.known ?? 1) >= 1) {
+      const y = Z.y - Z.h / 2 - 0.012 - (row++ % 2) * 0.014;
+      ln(s, x, Z.y - Z.h / 2, x, y + 0.002, TEAL, 0.6);
+      tx(s, nameOf(h), Math.max(-hw + 0.04, Math.min(hw - 0.04, x)), y, 0.0105, TEAL, 0.8, 0.5);
+    }
+  }
+  if (Lk && Math.abs(turnTo(c, Lk.b)) < span / 2) {
+    const x = xOf(Lk.b);
+    if (Lk.on) {
+      corners(s, x, Z.y, 0.04, Z.h - 0.02, lockCol, 1, 0.3, 0.003);
+      diamond(s, x, Z.y + Z.h / 2 - 0.016, 0.008, lockCol, 1, true);
+    } else corners(s, x, Z.y, 0.1 - 0.06 * Lk.k, Z.h - 0.02 - (1 - Lk.k) * 0.04, WHITE, 0.4 + 0.6 * Lk.k, 0.25, 0.002);
+  }
+  // the noise floor, on the left edge of the band
+  for (let i = 0; i < 12; i++) {
+    const lit = i < Math.round((S.floor / 0.9) * 12);
+    fill(s, -hw + 0.008, Z.y - Z.h / 2 + 0.008 + i * 0.016, 0.008, 0.01, lit ? (i > 7 ? RED : TEAL) : DIM, lit ? 1 : 0.5);
+  }
+  // the whole sky, small, underneath
+  const xW = (b) => W.x + (wrap(b) / 360 - 0.5) * W.w;
+  corners(s, W.x, W.y, W.w, W.h, WHITE, 0.5, 0.1);
+  for (const d of [0, 90, 180, 270]) ln(s, xW(d), W.y - W.h / 2, xW(d), W.y - W.h / 2 - 0.004, WHITE, 0.55);
+  const a = xW(c - span / 2),
+    b = xW(c + span / 2);
+  if (span >= 359) rect(s, W.x, W.y, W.w, W.h + 0.006, WHITE, 0.9);
+  else if (a < b) rect(s, (a + b) / 2, W.y, b - a, W.h + 0.006, WHITE, 0.9);
+  else {
+    const l = W.x - W.w / 2,
+      r = W.x + W.w / 2;
+    rect(s, (a + r) / 2, W.y, r - a, W.h + 0.006, WHITE, 0.9);
+    rect(s, (l + b) / 2, W.y, b - l, W.h + 0.006, WHITE, 0.9);
+  }
+  const sun = bear(sub([0, 0], S.p));
+  tx(s, 'SUN', xW(sun), W.y + W.h / 2 + 0.014, 0.01, WHITE, 0.55, 0.5);
+  chevron(s, xW(S.nose), W.y - W.h / 2 - 0.012, 0.005, TEAL, 1, false);
+  for (const t of S.torps) diamond(s, xW(t.b), W.y, 0.006, RED, beat(9), true);
+  // what wants your attention, under the band
+  const t0 = S.torps[0];
+  if (t0) badge(s, 'TORPEDO ' + when(t0.eta), -hw + 0.02, Z.y - Z.h / 2 - 0.042, 0.015, RED, 0);
+  else if (S.sol > 0.25) badge(s, 'RAIL', -hw + 0.02, Z.y - Z.h / 2 - 0.042, 0.015, RED, 0);
+  else if (S.crash && S.crash.t < 6 * 3600)
+    badge(s, 'COLLISION ' + when(S.crash.t), -hw + 0.02, Z.y - Z.h / 2 - 0.042, 0.015, RED, 0);
+  if (!st)
+    tx(s, 'NOSE ' + three(S.nose) + '  SPAN ' + span + '°  X' + Math.round(S.warp), 0, -hh + 0.03, 0.013, WHITE, 0.75, 0.5);
 }
 // the last few hundred metres, by hand: the door, and the corridor of lights in front of it
 function drawBerth(s) {
   const q = S.berth,
-    f = 2.6,
+    f = 0.95,
     rr = Math.max(1, q.p[2]),
-    at = (x, y, z) => [(x * f) / Math.max(1, z), (y * f) / Math.max(1, z) + 0.02];
+    hw = s.w / 2,
+    hh = s.h / 2,
+    at = (x, y, z) => [(x * f) / Math.max(1, z), (y * f) / Math.max(1, z) - 0.01];
+  const sq = (z, h, c, al, w) => {
+    const a = at(q.p[0] - h, q.p[1] - h, z),
+      b = at(q.p[0] + h, q.p[1] + h, z);
+    clip(s, [a[0], a[1]], [b[0], a[1]], c, al, w);
+    clip(s, [b[0], a[1]], [b[0], b[1]], c, al, w);
+    clip(s, [b[0], b[1]], [a[0], b[1]], c, al, w);
+    clip(s, [a[0], b[1]], [a[0], a[1]], c, al, w);
+  };
   for (let i = 0; i < 8; i++) {
-    const z = rr - i * 40 * (1 - ((clock * 0.6) % 1) * 0.0) - ((clock * 18) % 40);
-    if (z < 2) continue;
-    const h = 7,
-      a = at(q.p[0] - h, q.p[1] - h, z),
-      b = at(q.p[0] + h, q.p[1] + h, z),
-      al = 0.25 + 0.5 * (1 - z / (rr + 1));
-    clip(s, [a[0], a[1]], [b[0], a[1]], TEAL, al);
-    clip(s, [b[0], a[1]], [b[0], b[1]], TEAL, al);
-    clip(s, [b[0], b[1]], [a[0], b[1]], TEAL, al);
-    clip(s, [a[0], b[1]], [a[0], a[1]], TEAL, al);
+    const z = rr - i * 40 - ((clock * 18) % 40);
+    if (z > 2) sq(z, 7, TEAL, 0.25 + 0.5 * (1 - z / (rr + 1)));
   }
-  const h = 6,
-    a = at(q.p[0] - h, q.p[1] - h, rr),
-    b = at(q.p[0] + h, q.p[1] + h, rr);
-  for (const [u, v] of [
-    [
-      [a[0], a[1]],
-      [b[0], a[1]],
-    ],
-    [
-      [b[0], a[1]],
-      [b[0], b[1]],
-    ],
-    [
-      [b[0], b[1]],
-      [a[0], b[1]],
-    ],
-    [
-      [a[0], b[1]],
-      [a[0], a[1]],
-    ],
-  ])
-    clip(s, u, v, WHITE, 1, 0.003);
-  // the middle of you
-  ln(s, -0.03, 0.02, -0.01, 0.02, RED, 1, 0.0025);
-  ln(s, 0.01, 0.02, 0.03, 0.02, RED, 1, 0.0025);
-  ln(s, 0, 0.05, 0, 0.03, RED, 1, 0.0025);
-  ln(s, 0, 0.01, 0, -0.01, RED, 1, 0.0025);
+  sq(rr, 6, WHITE, 1, 0.003);
+  ln(s, -0.025, -0.01, -0.008, -0.01, RED, 1, 0.0025);
+  ln(s, 0.008, -0.01, 0.025, -0.01, RED, 1, 0.0025);
+  ln(s, 0, 0.015, 0, 0.002, RED, 1, 0.0025);
+  ln(s, 0, -0.022, 0, -0.035, RED, 1, 0.0025);
   const fast = q.v[2] > 2.1,
     off = q.off > 1.8;
-  tx(s, 'RANGE', -0.58, 0.19, 0.0155, WHITE, 0.6);
-  tx(s, Math.round(q.p[2]) + ' M', -0.58, 0.175, 0.03, WHITE, 1);
-  tx(s, 'CLOSING', -0.58, 0.11, 0.0155, WHITE, 0.6);
-  tx(s, q.v[2].toFixed(1) + ' M/S', -0.58, 0.095, 0.03, fast ? RED : TEAL, 1);
-  tx(s, 'OFFSET', 0.58, 0.19, 0.0155, WHITE, 0.6, 1);
-  tx(s, q.off.toFixed(1) + ' M', 0.58, 0.175, 0.03, off ? RED : TEAL, 1, 1);
-  tx(s, 'UNDER 2.1 M/S, INSIDE 1.8 M', 0.58, -0.07, 0.015, WHITE, 0.6, 1);
-  badge(s, (q.o.station ?? q.o.name) + ' BERTH', -0.58, -0.13, 0.014, TEAL, 0);
+  tx(s, 'RANGE', -hw + 0.008, hh - 0.008, 0.013, WHITE, 0.6);
+  tx(s, Math.round(q.p[2]) + ' M', -hw + 0.008, hh - 0.024, 0.026, WHITE, 1);
+  tx(s, 'CLOSING', hw - 0.008, hh - 0.008, 0.013, WHITE, 0.6, 1);
+  tx(s, q.v[2].toFixed(1), hw - 0.008, hh - 0.024, 0.026, fast ? RED : TEAL, 1, 1);
+  tx(s, 'OFFSET ' + q.off.toFixed(1) + ' M', -hw + 0.008, -hh + 0.075, 0.015, off ? RED : TEAL, 1);
+  tx(s, 'UNDER 2.1 M/S  INSIDE 1.8 M', -hw + 0.008, -hh + 0.095, 0.0115, WHITE, 0.6);
+  badge(s, (q.o.station ?? q.o.name) + ' BERTH', -hw + 0.008, hh - 0.07, 0.014, TEAL, 0);
 }
 // ---------- the map
 let pickList = [];
-const view = () => (zoom === 0 ? null : { c: S.p, k: MAP.h / 2 / (zoom === 1 ? 900000 : 30000) });
+let MV = { w: 0.28, h: 0.33 };
+const view = () => (zoom === 0 ? null : { c: S.p, k: MV.h / 2 / (zoom === 1 ? 900000 : 30000) });
 function proj(p, par) {
   const v = view();
   if (v) return [(p[0] - v.c[0]) * v.k, (p[1] - v.c[1]) * v.k];
   // the whole system on one table: distance from the sun squashed, direction kept
   const r = len(p),
-    k = (0.165 * Math.log10(1 + r / 20000)) / Math.log10(1 + 6e6 / 20000);
+    k = ((Math.min(MV.w, MV.h) / 2 - 0.01) * Math.log10(1 + r / 20000)) / Math.log10(1 + 6e6 / 20000);
   void par;
   return r ? [(p[0] / r) * k, (p[1] / r) * k] : [0, 0];
 }
@@ -762,7 +883,7 @@ function where(b) {
   }
   return proj(b.p);
 }
-const fits = (q, m = 0.008) => Math.abs(q[0]) < MAP.w / 2 - m && Math.abs(q[1]) < MAP.h / 2 - m;
+const fits = (q, m = 0.008) => Math.abs(q[0]) < MV.w / 2 - m && Math.abs(q[1]) < MV.h / 2 - m;
 function pickAt(x, y) {
   let best = null;
   for (const [b, q] of pickList) {
@@ -771,8 +892,8 @@ function pickAt(x, y) {
   }
   if (best && best.b !== S.target) act(S, 'target', best.b);
 }
-function drawMap() {
-  const s = MAP;
+function drawMap(s) {
+  MV = s;
   pickList = [];
   corners(s, 0, 0, s.w - 0.006, s.h - 0.006, WHITE, 0.5, 0.06);
   tx(s, ZOOMS[zoom], -s.w / 2 + 0.012, s.h / 2 - 0.01, 0.017, WHITE, 0.8);
@@ -859,11 +980,9 @@ function drawMap() {
   );
 }
 // ---------- the small screens
-function drawNav() {
-  const s = NAV,
-    x0 = -s.w / 2 + 0.012,
+function drawNav(s) {
+  const x0 = -s.w / 2,
     T0 = S.target;
-  badge(s, 'NAV', x0, s.h / 2 - 0.012, 0.017, WHITE, 0);
   tx(
     s,
     { go: 'GO THERE', stop: 'STOP', face: 'FACE IT', hold: 'HOLD' }[S.want] ?? '',
@@ -887,27 +1006,28 @@ function drawNav() {
   } else rows.push(['TO', 'NONE']);
   rows.push(['DRIVE', S.g.toFixed(1) + ' G'], ['TIME', ['1 MIN', '1 HOUR', '1 DAY'][S.rate] + '/S']);
   rows.forEach(([k, v], i) => {
-    const y = s.h / 2 - 0.045 - i * 0.03;
+    const y = s.h / 2 - 0.035 - i * 0.03;
     tx(s, k, x0, y, 0.015, WHITE, 0.55);
     tx(s, String(v), x0 + 0.07, y, 0.018, k === 'TO' ? TEAL : WHITE, 1);
   });
 }
 const said = { k: null, at: 0 };
-function drawWords(cur) {
-  const s = WORDS,
-    x0 = -s.w / 2 + 0.012,
+let curLine = null;
+function drawWords(s) {
+  const cur = curLine,
+    x0 = -s.w / 2,
     line = (t, c, al = 1) => {
-      for (const l of wrapText(t, 21).slice(0, 4)) (tx(s, l.toUpperCase(), x0, y, 0.018, c, al), (y -= 0.025));
+      for (const l of wrapText(t, 17).slice(0, 4)) (tx(s, l.toUpperCase(), x0, y, 0.018, c, al), (y -= 0.025));
     };
   let y = s.h / 2 - 0.014;
   if (cur) {
     // long lines scroll along as they are spoken
     if (said.k !== cur.k) Object.assign(said, { k: cur.k, at: clock });
-    const ls = wrapText(snd.text(cur.k), 23),
-      from = clamp(Math.floor((clock - said.at) / 1.6) - 3, 0, Math.max(0, ls.length - 5));
+    const ls = wrapText(snd.text(cur.k), 19),
+      from = clamp(Math.floor((clock - said.at) / 1.6) - 3, 0, Math.max(0, ls.length - 6));
     tx(s, snd.who(cur.k) || 'SHIP', x0, y, 0.015, cur.kind === 'far' ? RED : TEAL, 1);
     y -= 0.024;
-    for (const l of ls.slice(from, from + 5)) (tx(s, l.toUpperCase(), x0, y, 0.0165, WHITE, 1), (y -= 0.023));
+    for (const l of ls.slice(from, from + 6)) (tx(s, l.toUpperCase(), x0, y, 0.0155, WHITE, 1), (y -= 0.022));
     return;
   }
   if (S.surveying) {
@@ -931,14 +1051,13 @@ function drawWords(cur) {
   line('pays ' + j.fee, WHITE, 0.6);
 }
 // how far away you can be seen, in every direction. The plume out of the back is the long lobe
-function drawSeen() {
-  const s = SEEN,
-    cx = 0.02,
+function drawSeen(s) {
+  const cx = 0.02,
     cy = -0.02,
     R0 = 0.072,
     lg = (m) => (R0 * Math.log10(1 + m / 100)) / Math.log10(1 + 1e6 / 100),
     o = me(S);
-  badge(s, 'SEEN FROM', -s.w / 2 + 0.012, s.h / 2 - 0.012, 0.015, WHITE, 0);
+  tx(s, 'SEEN FROM', -s.w / 2, s.h / 2 - 0.004, 0.014, WHITE, 0.7);
   for (const m of [1000, 10000, 100000, 1000000]) ring(s, cx, cy, lg(m), DIM, 0.9, 40, true);
   let prev = null,
     top = 0;
@@ -958,33 +1077,7 @@ function drawSeen() {
       b = bear(d);
     diamond(s, cx + Math.sin(b * DEG) * r, cy + Math.cos(b * DEG) * r, 0.007, RED, 1, true);
   }
-  tx(s, far(top), -s.w / 2 + 0.012, -s.h / 2 + 0.03, 0.016, S.g > 0.05 ? RED : WHITE, 1);
-}
-function drawVital() {
-  const s = VITAL,
-    x0 = -s.w / 2 + 0.012;
-  [
-    ['HULL', S.hull, S.hull < 0.4],
-    ['AIR', S.air, S.air < 0.5],
-    ['HEAT', clamp((S.temp + 18) / 40, 0, 1), S.temp < 0],
-    ['CELL', S.cell, S.cell < 0.25],
-  ].forEach(([k, v, bad], i) => {
-    const y = s.h / 2 - 0.022 - i * 0.03;
-    tx(s, k, x0, y + 0.009, 0.015, WHITE, 0.6);
-    bar(s, x0 + 0.06, y, 0.18, 0.011, v, bad ? RED : TEAL, 12);
-  });
-  tx(s, Math.round(S.temp) + '°C  TUBES ' + S.tubes + '  FLARES ' + S.flares, x0, -s.h / 2 + 0.03, 0.015, WHITE, 0.85);
-}
-function drawGauge() {
-  const s = GAUGE,
-    x0 = -s.w / 2 + 0.012;
-  tx(s, 'DRIVE', x0, s.h / 2 - 0.012, 0.015, WHITE, 0.6);
-  tx(s, S.g.toFixed(1) + ' G', x0, s.h / 2 - 0.03, 0.04, S.g > 0.05 ? RED : WHITE, 1);
-  tx(s, 'SET ' + (S.thr * R.top).toFixed(1), s.w / 2 - 0.012, s.h / 2 - 0.012, 0.015, WHITE, 0.6, 1);
-  tx(s, 'GAS', x0, -0.012, 0.015, WHITE, 0.6);
-  bar(s, x0 + 0.06, -0.02, 0.18, 0.011, S.gas / R.gas, TEAL, 12);
-  tx(s, 'GUNS', x0, -0.045, 0.015, WHITE, 0.6);
-  bar(s, x0 + 0.06, -0.053, 0.18, 0.011, S.rounds, S.guns ? TEAL : DIM, 12);
+  tx(s, far(top), -s.w / 2, -s.h / 2 + 0.02, 0.015, S.g > 0.05 ? RED : WHITE, 1);
 }
 // the log, on the bulkhead behind you
 function drawLog() {
@@ -1012,6 +1105,179 @@ function drawLog() {
       .slice(0, 2)
       .forEach((l, k) => tx(s, l, x0 + 0.41, y - k * 0.019, 0.015, S.log[f.id] ? TEAL : f.known ? WHITE : DIM, 1));
   });
+}
+// ---------- the three displays. Pages along the bottom; the lit buttons down the side do what their legends say, and change with the page
+function mfd(name, s, side, pages) {
+  const P = s.P,
+    m = {
+      s,
+      pages,
+      page: pages[0],
+      side: [],
+      tabs: [],
+      in: { A: Panel(s.A.at(0, 0.016, 0), 0, 0), w: s.w - 0.02, h: s.h - 0.052 },
+    };
+  // the housing: deep, darker than the consoles, with a lip on top and vents on the side (built after the room is welded, so it is its own part)
+  D.part(P, 0, 0, 0, (q) => {
+    q.box(null, 0, 0.0, 0.012, 0.46, 0.5, 0.022, [0.07, 0.08, 0.1]);
+    q.box(null, 0, 0.256, 0.018, 0.44, 0.014, 0.034, [0.05, 0.055, 0.07]);
+    q.box(null, s.x, s.y, 0.0236, s.w + 0.016, s.h + 0.016, 0.002, [0.02, 0.022, 0.028]);
+    for (let i = 0; i < 6; i++) q.box(null, -side * 0.214, -0.14 + i * 0.012, 0.0235, 0.012, 0.004, 0.002, [0.02, 0.02, 0.025]);
+    for (const x of [-0.215, 0.215]) for (const y of [-0.235, 0.235]) q.tube(null, x, y, 0.0235, 0.005, 0.003, STEEL, 6);
+  });
+  for (let i = 0; i < 4; i++)
+    m.side.push(
+      cap(name + 'S' + i, P, side * 0.177, 0.15 - i * 0.075, 0.072, 0.052, '', {
+        z: 0.022,
+        press: (v) => {
+          if (!v) return;
+          const o = page(m.page).side[i];
+          o ? o[1]() : snd.play('no');
+        },
+        lit: () => page(m.page).side[i]?.[2]?.() ?? 0,
+        col: [0.5, 1, 0.9],
+      }),
+    );
+  for (let i = 0; i < 5; i++)
+    m.tabs.push(
+      cap(name + 'B' + i, P, s.x + (i - 2) * 0.058, -0.205, 0.04, 0.022, '', {
+        z: 0.022,
+        press: (v) => v && pages[i] && (m.page = pages[i]),
+        lit: () => (pages[i] && m.page === pages[i] ? 0.6 : 0),
+        col: [0.5, 1, 0.9],
+      }),
+    );
+  return m;
+}
+const breaker = (k, t) => ['RESET\n' + t, () => act(S, 'reset', k), () => (S.trip[k] ? beat(6) : 0)];
+function page(n) {
+  return (
+    {
+      MAP: {
+        draw: drawMap,
+        side: [
+          ['SYSTEM', () => (zoom = 0), () => (zoom === 0 ? 1 : 0)],
+          ['LOCAL', () => (zoom = 1), () => (zoom === 1 ? 1 : 0)],
+          ['NEAR', () => (zoom = 2), () => (zoom === 2 ? 1 : 0)],
+          ['JOB', () => S.job && act(S, 'target', S.job.to), () => (S.target && S.target === S.job?.to ? 1 : 0)],
+        ],
+      },
+      NAV: {
+        draw: drawNav,
+        side: [
+          ['GO\nTHERE', () => act(S, 'go'), want('go')],
+          ['STOP', () => act(S, 'stop'), want('stop')],
+          ['FACE\nIT', () => act(S, 'face'), want('face')],
+          ['TIME', () => act(S, 'time'), () => [0.15, 0.5, 1][S.rate]],
+        ],
+      },
+      JOB: { draw: drawWords, side: [['JOB', () => S.job && act(S, 'target', S.job.to), () => 0]] },
+      SCOPE: {
+        draw: () => {},
+        side: [
+          ['SPAN\n20°', () => (span = 20), () => (span === 20 ? 1 : 0)],
+          ['SPAN\n40°', () => (span = 40), () => (span === 40 ? 1 : 0)],
+          ['SPAN\n90°', () => (span = 90), () => (span === 90 ? 1 : 0)],
+          ['DISH\nTO TGT', () => S.target && act(S, 'dish', bearing(S, S.target)), () => 0],
+        ],
+      },
+      SYS: {
+        draw: drawSys,
+        side: [breaker('drive', 'DRIVE'), breaker('gyro', 'GYRO'), breaker('dish', 'DISH'), breaker('guns', 'GUNS')],
+      },
+      SEEN: { draw: drawSeen, side: [] },
+      WPN: {
+        draw: drawWpn,
+        side: [
+          ['GUNS\nARM', () => act(S, 'guns', !S.guns), () => (S.guns ? 1 : 0)],
+          ['FLARE', () => act(S, 'flare'), () => 0],
+          ['RADAR', () => act(S, 'ping'), () => (S.time - (S.pingAt ?? -99) < 1 ? 1 : 0)],
+        ],
+      },
+      LOG: { draw: drawShortLog, side: [] },
+    }[n] ?? { draw: () => {}, side: [] }
+  );
+}
+function drawMfd(m) {
+  const s = m.s,
+    pg = page(m.page);
+  m.side.forEach((c, i) => (c.word = pg.side[i]?.[0] ?? ''));
+  if (m.page !== 'SCOPE') pg.draw(m.in);
+  if (m.pages.length > 1)
+    m.pages.forEach((t, i) => {
+      const x = (i - 2) * 0.058,
+        y = -s.h / 2 + 0.014;
+      if (t === m.page) badge(s, t, x, y, 0.0115, TEAL, 0.5);
+      else tx(s, t, x, y, 0.0115, WHITE, 0.75, 0.5);
+    });
+}
+const MFDS = [
+  mfd('ml', SCL, -1, ['MAP', 'NAV', 'JOB']),
+  mfd('mc', SCC, 1, ['SCOPE']),
+  mfd('mr', SCR, 1, ['SYS', 'SEEN', 'WPN', 'LOG']),
+];
+// touch the map to choose where to go; touch the strip under the scope to throw the dish round
+D.glass('map', SCL, (x, y) => MFDS[0].page === 'MAP' && pickAt(x, y - 0.016), { drag: null });
+D.glass('strip', { P: PC, x: SCC.x + WB.x, y: SCC.y + WB.y, w: WB.w, h: WB.h + 0.02 }, (x) =>
+  act(S, 'dish', ((x / WB.w + 0.5) * 360) % 360),
+);
+function drawSys(s) {
+  const x0 = -s.w / 2;
+  tx(s, 'SYSTEMS', x0, s.h / 2, 0.016, TEAL, 1);
+  [
+    ['HULL', S.hull, S.hull < 0.4],
+    ['AIR', S.air, S.air < 0.5],
+    ['HEAT', clamp((S.temp + 18) / 40, 0, 1), S.temp < 0],
+    ['CELL', S.cell, S.cell < 0.25],
+    ['GAS', S.gas / R.gas, S.gas < 20],
+  ].forEach(([k, v, bad], i) => {
+    const y = s.h / 2 - 0.045 - i * 0.04;
+    tx(s, k, x0, y + 0.01, 0.015, WHITE, 0.6);
+    bar(s, x0 + 0.06, y, s.w - 0.06, 0.013, v, bad ? RED : TEAL, 10);
+  });
+  tx(
+    s,
+    Math.round(S.temp) + '°C  REACTOR ' + (S.reactor ? 'ON' : 'OFF'),
+    x0,
+    -s.h / 2 + 0.03,
+    0.015,
+    S.reactor ? WHITE : RED,
+    0.9,
+  );
+  const tr = Object.keys(S.trip).filter((k) => S.trip[k]);
+  if (tr.length) tx(s, 'TRIPPED: ' + tr.join(' ').toUpperCase(), x0, -s.h / 2 + 0.05, 0.014, RED, beat(5));
+}
+function drawWpn(s) {
+  const x0 = -s.w / 2;
+  tx(s, 'WEAPONS', x0, s.h / 2, 0.016, TEAL, 1);
+  [
+    ['TUBES', S.tubes + '/' + R.tubes],
+    ['FLARES', S.flares + '/' + R.flares],
+    ['ROUNDS', Math.round(S.rounds * 100) + '%'],
+    ['GUNS', S.guns ? 'ARMED' : 'SAFE'],
+    ['TRACK', S.lock?.on ? CLASS[S.lock.kind] : 'NONE'],
+  ].forEach(([k, v], i) => {
+    const y = s.h / 2 - 0.04 - i * 0.036;
+    tx(s, k, x0, y, 0.015, WHITE, 0.6);
+    tx(s, v, x0 + 0.09, y, 0.02, (k === 'GUNS' && S.guns) || (k === 'TRACK' && S.lock?.on) ? TEAL : WHITE, 1);
+  });
+}
+function drawShortLog(s) {
+  const x0 = -s.w / 2;
+  tx(s, 'SHIP LOG', x0, s.h / 2, 0.016, TEAL, 1);
+  [
+    ['RUNS', S.runs],
+    ['PAID', S.pay],
+    ['SURVEYED', Object.keys(S.log).length + '/' + bodies(S).length],
+    ['FINDS', Object.keys(S.found).length + '/7'],
+    ['DAYS OUT', Math.floor(S.out / DAY)],
+    ['HUNTERS STOPPED', S.kills],
+  ].forEach(([k, v], i) => {
+    const y = s.h / 2 - 0.04 - i * 0.034;
+    tx(s, k, x0, y, 0.015, WHITE, 0.6);
+    tx(s, String(v), s.w / 2, y, 0.018, WHITE, 1, 1);
+  });
+  tx(s, 'FULL LOG ON THE BACK WALL', x0, -s.h / 2 + 0.03, 0.012, WHITE, 0.5);
 }
 // ---------- the first run, talked through by the ship. The GUIDE switch turns it off
 const GKEY = 'drift-guide',
@@ -1165,7 +1431,7 @@ const frost = SCREENS.map((s, i) => {
         'uniform float k,a,o;varying vec2 v;float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233))+o)*43758.5453);}float n(vec2 x){vec2 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}void main(){vec2 p=(v-.5)*vec2(a,1.);vec2 e=.5*vec2(a,1.)-abs(p);float d=min(e.x,e.y)*2.,c=n(p*9.)*.5+n(p*27.)*.3+n(p*80.)*.2,fe=min(abs(n(p*70.+n(p*21.)*9.)-.5),abs(n(p*140.-n(p*33.)*7.)-.5)*1.3)*2.;float g=smoothstep(0.,.35,k*1.15-d*.95-c*.35);gl_FragColor=vec4(vec3(.72,.82,.92)*(.35+.65*pow(1.-fe,3.)),g*(.22+.4*pow(1.-fe,3.)));}',
     }),
   );
-  m.position.set(...s.P.at(s.x, s.y, 0.006));
+  m.position.set(...s.P.at(s.x, s.y, s.z + 0.0035));
   m.quaternion.copy(s.P.q);
   m.renderOrder = 6;
   room.add(m);
@@ -1251,9 +1517,10 @@ function dust(dt) {
 const strips = [-1, 1].map((m) => {
   const l = new T.PointLight(0x60ffe0, 0, 1.7, 1.5),
     t = new T.Mesh(new T.BoxGeometry(0.016, 0.42, 0.012), new T.MeshBasicMaterial({ color: 0 }));
-  l.position.set(...M.at(m * 0.74, 0, 0.16));
-  t.position.set(...M.at(m * 0.71, 0, 0.011));
-  t.quaternion.copy(M.q);
+  l.position.set(...G.at(m * 0.62, -0.05, 0.12));
+  t.position.set(...G.at(m * 0.62, 0, 0.012));
+  t.quaternion.copy(G.q);
+  t.visible = false;
   room.add(l, t);
   return { l, t, v: 0, c: new T.Color(0.6, 0.85, 0.9) };
 });
@@ -1270,7 +1537,7 @@ function eye() {
 // near enough to a wall, a console or a rung to take hold of
 function solid(p) {
   if (Math.abs(p[0]) > 0.8 || p[1] > 0.82 || p[2] < -0.62 || p[2] > 1.42 || p[1] < -0.72) return true;
-  for (const P of [M, F, C, L, Q, B]) {
+  for (const P of [PL, PC, PR, G, PP, SL, SR, B]) {
     const q = P.to(p);
     if (Math.abs(q[2]) < 0.1 && Math.abs(q[0]) < 0.7 && Math.abs(q[1]) < 0.34) return true;
   }
@@ -1417,7 +1684,8 @@ function frame(now) {
     snd.say(h.cue ?? (h.mood === 'hunt' ? 'x3' : Math.random() < 0.5 ? 'x0' : 'x1'));
     h.cue = null;
   }
-  const cur = snd.talk(clock, onIt ? clamp(1.15 - S.ear.off / 5, 0, 1) : 0);
+  const cur = (curLine = snd.talk(clock, onIt ? clamp(1.15 - S.ear.off / 5, 0, 1) : 0));
+  legends();
   ink.start();
   text.start();
   dark.start();
@@ -1458,14 +1726,9 @@ function frame(now) {
   water();
   drawScope(st);
   if (p) {
-    drawMap();
-    drawNav();
-    drawSeen();
-    drawGauge();
+    for (const m of MFDS) drawMfd(m);
     drawLog();
   }
-  if (S.mode !== 'dead' && S.cell > 0) drawVital();
-  drawWords(cur);
   ink.end();
   text.end();
   dark.end();
@@ -1495,10 +1758,7 @@ function frame(now) {
   flick += ((shake > 0.4 && Math.random() < 0.5 ? 0.15 : 1) - flick) * Math.min(1, dt * 30);
   shake *= Math.exp(-dt * 3);
   for (const s of SCREENS)
-    glassOf.get(s).material.uniforms.on.value =
-      (s === VITAL || s === WORDS || s === SCOPE ? (S.mode === 'dead' && s !== SCOPE ? 0 : 1) : p) *
-      flick *
-      (S.cell > 0 || s === SCOPE ? 1 : 0);
+    glassOf.get(s).material.uniforms.on.value = (s === SCC ? (S.mode === 'dead' || S.cell > 0 ? 1 : 0) : p) * flick;
   bulb.intensity += (lampOn * 0.9 * flick - bulb.intensity) * Math.min(1, dt * 6);
   for (const m of LED) m.material.color.setRGB(1, 0.955, 0.89).multiplyScalar(0.04 + 0.96 * lampOn * flick);
   sky.intensity += ((0.12 + 0.45 * lampOn) * (0.4 + 0.6 * flick) - sky.intensity) * Math.min(1, dt * 6);
@@ -1728,7 +1988,11 @@ if (location.hash === '#test')
       return room.position.toArray();
     },
     grip,
-    where: (id) => where(S.B[id]),
+    where: (id) => {
+      MFDS[0].page = 'MAP';
+      const q = where(S.B[id]);
+      return [q[0], q[1] + 0.016];
+    },
     eye: () => eye().toArray(),
     act: (n, v) => act(S, n, v),
     tick: (t) => {
