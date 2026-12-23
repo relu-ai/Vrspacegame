@@ -1,6 +1,7 @@
 // DRIFT: the cabin. No window, no camera. Everything you know comes through the dish and the screens.
 import { T, FONT, Lines, Glyphs, Panel, Weld } from '../can/kit.js';
-import { hose, foil, worn } from '../can/dress.js';
+import { worn } from '../can/dress.js';
+import { cabin } from './module.js';
 import { Deck, TAU, DEG, clamp, STEEL, KNOB, REDP, BONE, INK, GREEN } from '../run/deck.js';
 import * as snd from './voice.js';
 import {
@@ -32,7 +33,7 @@ const WHITE = [1, 0.97, 0.92],
   RED = [1, 0.18, 0.22],
   DIM = [0.14, 0.32, 0.29],
   HULL = [0.07, 0.073, 0.08],
-  PLATE = [0.15, 0.155, 0.16];
+  PLATE = [0.23, 0.235, 0.24];
 const ren = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 ren.setClearColor(0x010102);
 ren.xr.enabled = true;
@@ -59,11 +60,11 @@ let S = create(kept),
   clock = 0;
 S.kept = kept;
 const sky = new T.HemisphereLight(0xa8c0e0, 0x1a0f08, 0.3),
-  bulb = new T.PointLight(0xa0c4ff, 0, 4, 1.4),
+  bulb = new T.PointLight(0xfff0dc, 0, 4, 1.4),
   screenL = new T.PointLight(0xb8d8e0, 0, 2.2, 1.5),
-  aft = new T.PointLight(0xd0d8e8, 0, 2.6, 1.4);
-aft.position.set(0.3, 0.7, 1.1);
-bulb.position.set(0.25, 0.85, 0.2);
+  aft = new T.PointLight(0xfff0dc, 0, 3, 1.4);
+aft.position.set(0.5, 0.75, 1.0);
+bulb.position.set(-0.5, 0.75, -0.2);
 screenL.position.set(0, 0.12, -0.6);
 room.add(sky, bulb, screenL, aft);
 // ---------- surfaces
@@ -298,153 +299,14 @@ for (const [P, w, h, s] of [
   for (const x of w > 0.9 ? [-1, -0.34, 0.34, 1] : [-1, 1])
     for (const y of [-1, 1]) weld.tube(P, x * (w / 2 - 0.014), y * (h / 2 - 0.012), 0.004, 0.0048, 0.004, STEEL, 6);
 }
-// ---------- the hull round you
-const CX = 1.15;
-{
-  const g = new T.CylinderGeometry(CX, CX, 3.2, 18, 1, true);
-  g.rotateX(Math.PI / 2);
-  g.scale(-1, 0.95, 1);
-  weld.put(g, HULL, new T.Matrix4().makeTranslation(0, 0.05, 0.3));
-  for (const z of [-1.2, -0.75, -0.1, 0.6, 1.3]) {
-    const t = new T.TorusGeometry(1.125, 0.038, 5, 18);
-    t.scale(1, 0.95, 1);
-    weld.put(t, [0.14, 0.142, 0.145], new T.Matrix4().makeTranslation(0, 0.05, z));
-  }
-  for (const z of [-1.28, 1.88])
-    weld.put(
-      new T.CircleGeometry(CX, 18).rotateY(z > 0 ? Math.PI : 0),
-      [0.06, 0.062, 0.066],
-      new T.Matrix4().makeTranslation(0, 0.05, z),
-    );
-  // the hatch, behind the log, and the couch
-  weld.put(new T.TorusGeometry(0.42, 0.05, 8, 28), STEEL, new T.Matrix4().makeTranslation(0, 0.1, 1.84));
-  weld.box(null, 0, -0.96, 0.3, 1.5, 0.04, 3.2, [0.06, 0.06, 0.062]);
-  weld.box(null, 0, -0.78, 0.12, 0.46, 0.1, 0.5, [0.05, 0.05, 0.055]);
-  weld.box(null, 0, -0.28, 0.34, 0.46, 0.95, 0.1, [0.05, 0.05, 0.055], -0.12);
-  for (const m of [-1, 1]) weld.box(null, m * 0.29, -0.56, 0.08, 0.07, 0.05, 0.42, [0.09, 0.09, 0.095]);
-  // handholds: rungs along both walls and the roof, so there is always something to push off
-  for (const z of [-0.45, 0.15, 0.75, 1.3])
-    for (const a of [0.55, 1.57, 2.6]) {
-      const x = Math.cos(a) * 0.98,
-        y = 0.05 + Math.sin(a) * 0.93,
-        t = new T.TorusGeometry(0.06, 0.009, 6, 14, Math.PI);
-      t.rotateY(Math.PI / 2);
-      t.rotateX(-a + Math.PI / 2);
-      weld.put(t, [0.5, 0.42, 0.12], new T.Matrix4().makeTranslation(x, y, z));
-    }
-  let s = 17;
-  const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 18; i++) {
-    const a = 0.2 + r() * 2.75,
-      R0 = 1.05 - r() * 0.05,
-      q = 0.01 + r() * 0.022,
-      c = 0.09 + r() * 0.12,
-      p = new T.CylinderGeometry(q, q, 3.1, 8).rotateX(Math.PI / 2);
-    weld.put(
-      p,
-      i % 7 === 2 ? REDP : [c, c * 0.98, c * 0.94],
-      new T.Matrix4().makeTranslation(Math.cos(a) * R0, 0.05 + Math.sin(a) * R0 * 0.95, 0.3),
-    );
-  }
-  for (let i = 0; i < 26; i++) {
-    const a = r() * 6.28,
-      c = 0.1 + r() * 0.1,
-      b = new T.BoxGeometry(0.08 + r() * 0.05, 0.1 + r() * 0.2, 0.1 + r() * 0.26).rotateZ(a);
-    weld.put(
-      b,
-      i % 9 === 4 ? [0.06, 0.2, 0.18] : [c, c, c * 1.02],
-      new T.Matrix4().makeTranslation(Math.cos(a) * 1.04, 0.05 + Math.sin(a) * 0.99, -1.1 + r() * 2.7),
-    );
-  }
-  for (const m of [-1, 1]) {
-    const RUB = [0.055, 0.055, 0.06],
-      CAN = [0.3, 0.29, 0.27],
-      RUST = [0.2, 0.09, 0.045];
-    hose(
-      weld,
-      [
-        [m * 1.0, 0.62, 0.2],
-        [m * 0.96, 0.46, -0.3],
-        [m * 0.86, 0.42, -0.7],
-        [m * 0.8, 0.3, -0.98],
-        [m * 0.84, 0, -1.15],
-      ],
-      0.034,
-      RUB,
-    );
-    hose(
-      weld,
-      [
-        [m * 0.98, -0.5, 0.35],
-        [m * 0.8, -0.6, -0.1],
-        [m * 0.5, -0.6, -0.45],
-        [m * 0.5, -0.4, -0.75],
-        [m * 0.72, -0.1, -1.05],
-      ],
-      0.03,
-      m > 0 ? CAN : RUB,
-      0.014,
-      0.1,
-    );
-    hose(
-      weld,
-      [
-        [m * 1.03, 0.2, 0.5],
-        [m * 0.99, 0.28, 0],
-        [m * 0.9, 0.24, -0.5],
-        [m * 0.78, 0.12, -0.9],
-        [m * 0.6, -0.1, -1.1],
-      ],
-      0.02,
-      RUST,
-      0.009,
-    );
-    for (let i = 0; i < 4; i++)
-      hose(
-        weld,
-        [
-          [m * (0.5 + i * 0.03), 0.95, -0.5],
-          [m * (0.6 + i * 0.022), 0.72 - i * 0.02, -0.85],
-          [m * (0.735 + i * 0.012), 0.45, -1.02],
-          [m * (0.74 + i * 0.01), -0.2, -1.0],
-        ],
-        0.0055,
-        i === 1 ? RUST : i === 2 ? CAN : RUB,
-        0,
-      );
-    weld.box(M, m * 0.71, 0, -0.004, 0.036, 0.46, 0.02, KNOB);
-    for (const y of [-0.24, 0.24]) weld.box(M, m * 0.71, y, 0.006, 0.042, 0.02, 0.022, STEEL);
-    // cables down to the log behind you
-    hose(
-      weld,
-      [
-        [m * 0.9, 0.5, 0.6],
-        [m * 0.8, 0.5, 1.2],
-        [m * 0.42, 0.35, 1.52],
-      ],
-      0.012,
-      m > 0 ? RUST : RUB,
-      0.006,
-    );
-  }
-  hose(
-    weld,
-    [
-      [-0.5, 0.7, -0.95],
-      [-0.46, 0.675, -0.82],
-      [0, 0.668, -0.8],
-      [0.46, 0.675, -0.82],
-      [0.5, 0.7, -0.95],
-    ],
-    0.0125,
-    STEEL,
-    0,
-  );
-  foil(room, [
-    { o: [-1.0, -0.8, -1.12], u: [2.0, 0, 0], v: [0, 1.75, 0.02], nu: 84, nv: 70, lump: 0.011 },
-    { o: [-0.98, -0.85, 0.5], u: [-0.02, 0, -1.55], v: [0, 0.75, 0], nu: 60, nv: 30, lump: 0.011 },
-    { o: [0.98, -0.85, 0.5], u: [0.02, 0, -1.55], v: [0, 0.75, 0], nu: 60, nv: 30, lump: 0.011 },
-  ]);
+// ---------- the module round you
+const { LED } = cabin(room, weld);
+for (const m of [-1, 1]) {
+  weld.box(M, m * 0.71, 0, -0.004, 0.036, 0.46, 0.02, KNOB);
+  for (const y of [-0.24, 0.24]) weld.box(M, m * 0.71, y, 0.006, 0.042, 0.02, 0.022, STEEL);
+  // the consoles stand off the racks on struts
+  weld.box(null, m * 0.6, 0.31, -1.15, 0.04, 0.04, 0.2, STEEL);
+  weld.box(null, m * 0.82, -0.1, -0.36, 0.22, 0.04, 0.04, STEEL);
 }
 // ---------- the controls
 const D = Deck({ ren, scene, cam, room, weld, snd }),
@@ -528,18 +390,18 @@ D.glass('strip', { P: M, x: WB.x, y: WB.y, w: WB.w, h: WB.h + 0.02 }, (x) => act
 D.glass('map', MAP, (x, y) => pickAt(x, y), { drag: null });
 // ---------- ten places the hull can be opened, and what comes in
 const HOLES = [
-  [-0.98, 0.42, -0.42],
-  [-1.03, 0.2, 0.02],
-  [-0.78, 0.76, -0.5],
-  [-0.5, 0.96, -0.2],
-  [-0.96, -0.26, -0.72],
-  [1.0, 0.3, -0.62],
-  [1.02, 0.12, -0.18],
-  [0.86, 0.68, -0.3],
-  [0.6, 0.9, -0.62],
-  [0.99, 0.44, -0.1],
+  [-0.975, 0.42, -0.42],
+  [-0.975, 0.15, 0.08],
+  [-0.45, 0.985, -0.5],
+  [0.15, 0.985, -0.2],
+  [-0.975, -0.3, -0.65],
+  [0.975, 0.3, -0.6],
+  [0.975, 0.1, -0.12],
+  [0.45, 0.985, -0.3],
+  [0.975, 0.55, -0.05],
+  [0.975, -0.25, -0.42],
 ].map((p, i) => {
-  const n = new T.Vector3(-p[0], (0.05 - p[1]) * 1.05, 0).normalize(),
+  const n = Math.abs(p[0]) > 0.9 ? new T.Vector3(-Math.sign(p[0]), 0, 0) : new T.Vector3(0, -1, 0),
     P = Panel(p, 0, 0);
   const m = new T.Matrix4().lookAt(n, new T.Vector3(), new T.Vector3(0, 0, 1)),
     q = new T.Quaternion().setFromRotationMatrix(m),
@@ -1203,15 +1065,9 @@ function float(dt) {
     if (p.z > 1.6) hit('z', 1.6);
     if (p.z < -0.82) hit('z', -0.82);
     if (p.y < -0.9) hit('y', -0.9);
-    const R2 = Math.hypot(p.x / 0.92, (p.y - 0.05) / 0.88);
-    if (R2 > 1) {
-      const nx = p.x / 0.92 / R2,
-        ny = (p.y - 0.05) / 0.88 / R2,
-        d = v.x * nx + v.y * ny;
-      if (d > 0) ((v.x -= nx * d * 1.4), (v.y -= ny * d * 1.4));
-      p.x /= R2;
-      p.y = 0.05 + (p.y - 0.05) / R2;
-    }
+    if (p.x > 0.9) hit('x', 0.9);
+    if (p.x < -0.9) hit('x', -0.9);
+    if (p.y > 0.94) hit('y', 0.94);
     const a = t.w.length();
     if (a > 0.01 && !t.by) t.g.quaternion.premultiply(DQ.setFromAxisAngle(DV.copy(t.w).multiplyScalar(1 / a), a * dt));
   }
@@ -1333,8 +1189,7 @@ function eye() {
 }
 // near enough to a wall, a console or a rung to take hold of
 function solid(p) {
-  const r = Math.hypot(p[0], (p[1] - 0.05) / 0.95);
-  if (r > 0.86 || p[2] < -0.62 || p[2] > 1.42 || p[1] < -0.72) return true;
+  if (Math.abs(p[0]) > 0.8 || p[1] > 0.82 || p[2] < -0.62 || p[2] > 1.42 || p[1] < -0.72) return true;
   for (const P of [M, F, C, L, Q, B]) {
     const q = P.to(p);
     if (Math.abs(q[2]) < 0.1 && Math.abs(q[0]) < 0.7 && Math.abs(q[1]) < 0.34) return true;
@@ -1377,15 +1232,10 @@ function move(dt) {
   room.updateMatrixWorld(true);
   // the walls are the walls
   const e = eye(),
-    r = Math.hypot(e.x, e.y - 0.05),
     n = new T.Vector3();
   let bump = false;
-  if (r > 0.78) {
-    n.set(e.x / r, (e.y - 0.05) / r, 0);
-    e.x *= 0.78 / r;
-    e.y = 0.05 + (e.y - 0.05) * (0.78 / r);
-    bump = true;
-  }
+  if (Math.abs(e.x) > 0.76) ((n.set(Math.sign(e.x), 0, 0), (e.x = Math.sign(e.x) * 0.76)), (bump = true));
+  if (e.y > 0.8) ((e.y = 0.8), n.set(0, 1, 0), (bump = true));
   if (e.z < -0.5) ((e.z = -0.5), n.set(0, 0, -1), (bump = true));
   if (e.z > 1.3) ((e.z = 1.3), n.set(0, 0, 1), (bump = true));
   if (e.y < -0.62) ((e.y = -0.62), n.set(0, -1, 0), (bump = true));
@@ -1568,10 +1418,11 @@ function frame(now) {
       (s === VITAL || s === WORDS || s === SCOPE ? (S.mode === 'dead' && s !== SCOPE ? 0 : 1) : p) *
       flick *
       (S.cell > 0 || s === SCOPE ? 1 : 0);
-  bulb.intensity += (lampOn * 1.4 * flick - bulb.intensity) * Math.min(1, dt * 6);
+  bulb.intensity += (lampOn * 0.9 * flick - bulb.intensity) * Math.min(1, dt * 6);
+  for (const m of LED) m.material.color.setRGB(1, 0.955, 0.89).multiplyScalar(0.04 + 0.96 * lampOn * flick);
   sky.intensity += ((0.12 + 0.45 * lampOn) * (0.4 + 0.6 * flick) - sky.intensity) * Math.min(1, dt * 6);
   screenL.intensity = p * 0.45 * flick;
-  aft.intensity = lampOn * 0.5 * flick;
+  aft.intensity = lampOn * 0.7 * flick;
   for (const s of strips) {
     const pulse = bad > 1 ? 0.5 + 0.5 * Math.sin(clock * (bad > 2 ? 12 : 5)) : 1,
       k = 1 - Math.exp(-dt * 8);
@@ -1662,9 +1513,10 @@ function flat(dt) {
     u = (keys.has('KeyE') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0),
     a = new T.Vector3(s, u, -f).applyAxisAngle(new T.Vector3(0, 1, 0), yaw);
   fv.addScaledVector(a, dt * 1.2).multiplyScalar(Math.exp(-dt * 1.5));
-  const p = cam.position.addScaledVector(fv, dt),
-    r = Math.hypot(p.x, p.y - 0.05);
-  if (r > 0.78) ((p.x *= 0.78 / r), (p.y = 0.05 + (p.y - 0.05) * (0.78 / r)), fv.multiplyScalar(-0.3));
+  const p = cam.position.addScaledVector(fv, dt);
+  if (Math.abs(p.x) > 0.76 || p.y > 0.8) fv.multiplyScalar(-0.3);
+  p.x = clamp(p.x, -0.76, 0.76);
+  p.y = Math.min(p.y, 0.8);
   p.z = clamp(p.z, -0.5, 1.3);
   p.y = Math.max(p.y, -0.62);
   if (keys.has('KeyR')) (p.set(0, 0, 0), fv.set(0, 0, 0));

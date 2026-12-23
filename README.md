@@ -100,7 +100,7 @@ On a flat screen: drag to steer, scroll or `W` and `S` for speed, `Q` and `E` to
 
 ## Drift
 
-[`/drift/`](https://relu-ai.github.io/Vrspacegame/drift/) is a survey ship, the whole solar system at real scale, and one hunter sent to stop you. There is no window and no camera. You learn about the world through the dish and the screens. Survey every body, find seven things nobody went back for, and stay unseen.
+[`/drift/`](https://relu-ai.github.io/Vrspacegame/drift/) is a survey ship, the whole solar system at real scale, and one hunter sent to stop you. There is no window and no camera. You learn about the world through the dish and the screens. The cabin is a working module in the style of a space station: racks of lockers and switch panels, cables along the corners, cargo bags, handrails, LED strips that dim with the reactor. All the equipment and labels are made up. Survey every body, find seven things nobody went back for, and stay unseen.
 
 **Moving about.** You float. Grip (the side button) near a wall, a console, a rung or the couch takes hold. Move your hand and you move. Let go and you drift at the speed you pushed, slowing a little, and you bounce off the walls. The thumbstick turns you 30 degrees. A or X puts you back in the couch, facing the scope. The survey log is on the bulkhead behind you. On a flat screen: click to use things, drag to look, WASD and Q E to float, R for the couch.
 
