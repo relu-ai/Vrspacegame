@@ -112,23 +112,23 @@ const SCOPE = screen('scope', M, 0, 0, 1.22, 0.44, 0, 0),
   NAV = screen('nav', F, -0.36, 0.065, 0.3, 0.2, 0, 340),
   WORDS = screen('words', F, 0, 0.065, 0.36, 0.2, 230, 340),
   SEEN = screen('seen', F, 0.36, 0.065, 0.3, 0.2, 490, 340),
-  VITAL = screen('vital', L, 0.06, 0.2, 0.27, 0.13, 720, 340),
-  GAUGE = screen('gauge', Q, 0.06, 0.195, 0.27, 0.14, 930, 340),
+  VITAL = screen('vital', L, 0.06, 0.2, 0.27, 0.17, 720, 340),
+  GAUGE = screen('gauge', Q, 0.06, 0.2, 0.27, 0.17, 930, 340),
   SCREENS = [SCOPE, MAP, LOG, NAV, WORDS, SEEN, VITAL, GAUGE];
 const LCD = {
   vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   // one sample per dot, split into red, green and blue stripes with dark gaps. Far off, the stripes blur into an even glow rather than shimmer
   fragmentShader: `uniform sampler2D map;uniform vec4 r;uniform vec2 n;uniform float on;varying vec2 v;
 void main(){vec2 px=v*n,f=fract(px),c=floor(px)+.5;vec2 uv=r.xy+(r.zw-r.xy)*c/n,u2=r.xy+(r.zw-r.xy)*v;
-vec3 k=textureLod(map,uv,0.).rgb;
+vec3 k=textureLod(map,u2,0.).rgb;
 vec2 o=vec2(.0012,0.);
 vec3 g=vec3(textureLod(map,u2+o,2.5).r,textureLod(map,u2,2.5).g,textureLod(map,u2-o,2.5).b)*.5+textureLod(map,u2,4.6).rgb*.55;
 float s=f.x*3.;
 vec3 m=vec3(smoothstep(0.,.18,s)*smoothstep(1.,.82,s),smoothstep(1.,1.18,s)*smoothstep(2.,1.82,s),smoothstep(2.,2.18,s)*smoothstep(3.,2.82,s));
 m*=smoothstep(.05,.18,f.y)*smoothstep(.95,.82,f.y);
-float w=max(fwidth(px.x),fwidth(px.y));m=mix(m,vec3(.3),clamp((w-.3)/.45,0.,1.));
+float w=max(fwidth(px.x),fwidth(px.y));m=mix(m,vec3(.33),clamp((w-.3)/.45,0.,1.));m=mix(vec3(1.),m*3.,.3);
 vec3 off=vec3(.006,.011,.013)*(m.r+m.g+m.b)+vec3(.006,.009,.01)*(1.-v.y);
-gl_FragColor=vec4((k*m*3.4+g*.4+off)*on,1.);}`,
+gl_FragColor=vec4((k*m*1.25+g*.3+off)*on,1.);}`,
 };
 const glassOf = new Map();
 for (const s of SCREENS) {
@@ -385,6 +385,20 @@ for (const [v, t, c] of [
 ])
   tag(Q, t, -0.1, -0.2 + v * 0.38 + 0.008, 0.015, c, 0);
 tag(Q, 'DRIVE', -0.15, 0.262, 0.017);
+D.toggle(
+  'guide',
+  Q,
+  0.17,
+  -0.235,
+  'GUIDE',
+  () => guide.on,
+  (v) => {
+    guide.on = v;
+    if (v && guide.i >= STEPS.length) guide.i = 0;
+    guide.said = -1;
+    keepGuide();
+  },
+);
 // touch the strip under the scope to throw the dish round. Touch the map to choose where to go
 D.glass('strip', { P: M, x: WB.x, y: WB.y, w: WB.w, h: WB.h + 0.02 }, (x) => act(S, 'dish', ((x / WB.w + 0.5) * 360) % 360));
 D.glass('map', MAP, (x, y) => pickAt(x, y), { drag: null });
@@ -507,7 +521,7 @@ function wrapText(t, n) {
 const CLASS = { hunter: 'DRIVE', station: 'STATION', torpedo: 'TORPEDO', find: 'SIGNAL', body: 'BODY' };
 const nameOf = (h) => (h.kind === 'hunter' ? 'UNKNOWN' : h.kind === 'torpedo' ? 'TORPEDO' : (h.c.station ?? h.c.name));
 // ---------- the scope
-function drawScope() {
+function drawScope(st) {
   const s = SCOPE,
     on = S.mode === 'fly' || S.mode === 'orbit';
   zoomFall.visible = allFall.visible = on && works(S, 'dish');
@@ -517,23 +531,28 @@ function drawScope() {
     if (S.time - S.at > 3) tx(s, 'REACTOR TO START AGAIN', 0, -0.12, 0.016, TEAL, 0.5 + 0.5 * beat(3), 0.5);
     return;
   }
+  // the next thing to do, along the bottom, while the guide is on
+  if (st)
+    wrapText(st.t, 58)
+      .slice(0, 2)
+      .forEach((l, i) => tx(s, l, 0, -0.158 - i * 0.026, 0.021, TEAL, 0.65 + 0.35 * beat(3), 0.5));
   if (S.mode === 'port') {
     const p = S.port;
     corners(s, 0, 0, 1.1, 0.36, WHITE, 0.6, 0.06);
     tx(s, p.station ?? p.name, 0, 0.1, 0.045, WHITE, 1, 0.5);
     badge(s, 'CLAMPED', -0.06, 0.02, 0.022, TEAL);
     tx(s, 'DISH STOWED', 0, -0.05, 0.016, WHITE, 0.45, 0.5);
-    const n = Object.keys(S.log).length;
-    tx(
-      s,
-      'SURVEYED ' + n + '/' + bodies(S).length + '   FINDS ' + Object.keys(S.found).length + '/7',
-      0,
-      -0.1,
-      0.016,
-      TEAL,
-      0.8,
-      0.5,
-    );
+    if (S.job)
+      tx(
+        s,
+        'JOB: ' + S.job.crates + ' CRATES ' + S.job.what + ' TO ' + (S.job.to.station ?? S.job.to.name),
+        0,
+        -0.1,
+        0.02,
+        WHITE,
+        0.9,
+        0.5,
+      );
     return;
   }
   if (S.mode === 'dock') return drawBerth(s);
@@ -554,7 +573,7 @@ function drawScope() {
     const x = xOf(d),
       big = d % 10 === 0;
     ln(s, x, Z.y + Z.h / 2, x, Z.y + Z.h / 2 + (big ? 0.012 : 0.006), WHITE, 0.6);
-    if (big) tx(s, three(d), x, Z.y + Z.h / 2 + 0.028, 0.0115, WHITE, 0.6, 0.5);
+    if (big) tx(s, three(d), x, Z.y + Z.h / 2 + 0.028, 0.0155, WHITE, 0.6, 0.5);
   }
   chevron(s, 0, Z.y + Z.h / 2 + 0.042, 0.012, RED, 1);
   for (let y = -Z.h / 2; y < Z.h / 2; y += 0.012) ln(s, 0, Z.y + y, 0, Z.y + y + 0.004, RED, 0.35);
@@ -564,10 +583,10 @@ function drawScope() {
     const x = xOf(h.b);
     if (h.kind === 'torpedo') {
       diamond(s, x, Z.y - Z.h / 2 - 0.012, 0.008, RED, beat(9), true);
-      tx(s, 'TORPEDO', x, Z.y - Z.h / 2 - 0.024, 0.0115, RED, 1, 0.5);
+      tx(s, 'TORPEDO', x, Z.y - Z.h / 2 - 0.024, 0.0155, RED, 1, 0.5);
     } else if (h.kind !== 'hunter' && (h.c.known ?? 1) >= 1) {
       ln(s, x, Z.y - Z.h / 2, x, Z.y - Z.h / 2 - 0.008, TEAL, 0.8);
-      tx(s, nameOf(h), x, Z.y - Z.h / 2 - 0.012, 0.0105, TEAL, 0.75, 0.5);
+      tx(s, nameOf(h), x, Z.y - Z.h / 2 - 0.012, 0.014, TEAL, 0.75, 0.5);
     }
   }
   // the lock
@@ -604,34 +623,34 @@ function drawScope() {
     const x = xW(sun + d);
     ln(s, x - 0.003, W.y + W.h / 2 + 0.004, x + 0.003, W.y + W.h / 2 + 0.01, WHITE, 0.4);
   }
-  tx(s, 'SUN', xW(sun), W.y + W.h / 2 + 0.024, 0.0105, WHITE, 0.55, 0.5);
+  tx(s, 'SUN', xW(sun), W.y + W.h / 2 + 0.024, 0.014, WHITE, 0.55, 0.5);
   // your own nose, and your own drive, which is noise too
   chevron(s, xW(S.nose), W.y - W.h / 2 - 0.022, 0.006, TEAL, 1, false);
   for (const t of S.torps) diamond(s, xW(t.b), W.y, 0.007, RED, beat(9), true);
   // the right-hand column: where the dish points, how sure it is
   const rx = 0.535;
-  tx(s, 'BRG', rx, 0.19, 0.0115, WHITE, 0.6, 0.5);
+  tx(s, 'BRG', rx, 0.19, 0.0155, WHITE, 0.6, 0.5);
   rect(s, rx, 0.155, 0.13, 0.05, WHITE, 0.9);
   tx(s, three(c), rx, 0.172, 0.034, WHITE, 1, 0.5);
   const snr = Lk ? (Lk.on ? (S.heard.find((h) => h.c === Lk.c)?.n ?? 0) / noise(S, Lk.b) : (Lk.snr ?? 0)) : 0;
-  tx(s, 'SNR', rx, 0.11, 0.0115, WHITE, 0.6, 0.5);
+  tx(s, 'SNR', rx, 0.11, 0.0155, WHITE, 0.6, 0.5);
   tx(s, snr.toFixed(2), rx, 0.093, 0.02, snr > 0.7 ? TEAL : WHITE, 1, 0.5);
   if (Lk?.on) {
     badge(s, 'LOCKED', rx, 0.045, 0.017, Lk.kind === 'torpedo' || Lk.kind === 'hunter' ? RED : TEAL, 0.5);
-    tx(s, CLASS[Lk.kind], rx, 0.012, 0.0125, WHITE, 1, 0.5);
-    if (Lk.kind !== 'hunter' && Lk.kind !== 'torpedo') tx(s, far(range(S, Lk.c)), rx, -0.008, 0.0105, WHITE, 0.7, 0.5);
+    tx(s, CLASS[Lk.kind], rx, 0.012, 0.017, WHITE, 1, 0.5);
+    if (Lk.kind !== 'hunter' && Lk.kind !== 'torpedo') tx(s, far(range(S, Lk.c)), rx, -0.008, 0.014, WHITE, 0.7, 0.5);
   } else if (Lk && Lk.k > 0.02) {
-    tx(s, 'ACQUIRE', rx, 0.05, 0.0125, WHITE, 0.7, 0.5);
+    tx(s, 'ACQUIRE', rx, 0.05, 0.017, WHITE, 0.7, 0.5);
     bar(s, rx - 0.06, 0.025, 0.12, 0.008, Lk.k, WHITE, 10);
-  } else tx(s, 'NO LOCK', rx, 0.05, 0.0125, DIM, 1, 0.5);
+  } else tx(s, 'NO LOCK', rx, 0.05, 0.017, DIM, 1, 0.5);
   // the left-hand column: the noise floor, rising as the drive lights
   const lx = -0.535;
-  tx(s, 'FLOOR', lx, 0.19, 0.0115, WHITE, 0.6, 0.5);
+  tx(s, 'FLOOR', lx, 0.19, 0.0155, WHITE, 0.6, 0.5);
   for (let i = 0; i < 14; i++) {
     const lit = i < Math.round((S.floor / 0.9) * 14);
-    fill(s, lx, 0.155 - i * 0.0125, 0.05, 0.007, lit ? (i > 8 ? RED : TEAL) : DIM, lit ? 1 : 0.5);
+    fill(s, lx, 0.155 - i * 0.017, 0.05, 0.007, lit ? (i > 8 ? RED : TEAL) : DIM, lit ? 1 : 0.5);
   }
-  tx(s, S.g > 0.05 ? 'DRIVE LIT' : 'DRIVE OFF', lx, -0.035, 0.0115, S.g > 0.05 ? RED : DIM, 1, 0.5);
+  tx(s, S.g > 0.05 ? 'DRIVE LIT' : 'DRIVE OFF', lx, -0.035, 0.0155, S.g > 0.05 ? RED : DIM, 1, 0.5);
   // what wants your attention, top left
   const t0 = S.torps[0];
   if (t0) {
@@ -645,23 +664,24 @@ function drawScope() {
     tx(s, when(S.crash.t), -0.6, -0.083, 0.02, RED, 1, 0);
   }
   // and the numbers along the bottom
-  tx(
-    s,
-    'NOSE ' +
-      three(S.nose) +
-      '   CONTACTS ' +
-      S.heard.filter((h) => Math.abs(turnTo(c, h.b)) < 20).length +
-      '/' +
-      S.heard.length +
-      '   TIME X' +
-      Math.round(S.warp),
-    0,
-    -0.175,
-    0.0125,
-    WHITE,
-    0.75,
-    0.5,
-  );
+  if (!st)
+    tx(
+      s,
+      'NOSE ' +
+        three(S.nose) +
+        '   CONTACTS ' +
+        S.heard.filter((h) => Math.abs(turnTo(c, h.b)) < 20).length +
+        '/' +
+        S.heard.length +
+        '   TIME X' +
+        Math.round(S.warp),
+      0,
+      -0.175,
+      0.017,
+      WHITE,
+      0.75,
+      0.5,
+    );
 }
 // the last few hundred metres, by hand: the door, and the corridor of lights in front of it
 function drawBerth(s) {
@@ -710,13 +730,13 @@ function drawBerth(s) {
   ln(s, 0, 0.01, 0, -0.01, RED, 1, 0.0025);
   const fast = q.v[2] > 2.1,
     off = q.off > 1.8;
-  tx(s, 'RANGE', -0.58, 0.19, 0.0115, WHITE, 0.6);
+  tx(s, 'RANGE', -0.58, 0.19, 0.0155, WHITE, 0.6);
   tx(s, Math.round(q.p[2]) + ' M', -0.58, 0.175, 0.03, WHITE, 1);
-  tx(s, 'CLOSING', -0.58, 0.11, 0.0115, WHITE, 0.6);
+  tx(s, 'CLOSING', -0.58, 0.11, 0.0155, WHITE, 0.6);
   tx(s, q.v[2].toFixed(1) + ' M/S', -0.58, 0.095, 0.03, fast ? RED : TEAL, 1);
-  tx(s, 'OFFSET', 0.58, 0.19, 0.0115, WHITE, 0.6, 1);
+  tx(s, 'OFFSET', 0.58, 0.19, 0.0155, WHITE, 0.6, 1);
   tx(s, q.off.toFixed(1) + ' M', 0.58, 0.175, 0.03, off ? RED : TEAL, 1, 1);
-  tx(s, 'UNDER 2.1 M/S, INSIDE 1.8 M', 0, -0.175, 0.0125, WHITE, 0.6, 0.5);
+  tx(s, 'UNDER 2.1 M/S, INSIDE 1.8 M', 0.58, -0.07, 0.015, WHITE, 0.6, 1);
   badge(s, (q.o.station ?? q.o.name) + ' BERTH', -0.58, -0.13, 0.014, TEAL, 0);
 }
 // ---------- the map
@@ -755,8 +775,8 @@ function drawMap() {
   const s = MAP;
   pickList = [];
   corners(s, 0, 0, s.w - 0.006, s.h - 0.006, WHITE, 0.5, 0.06);
-  tx(s, ZOOMS[zoom], -s.w / 2 + 0.012, s.h / 2 - 0.01, 0.0125, WHITE, 0.8);
-  tx(s, 'DAY ' + Math.floor(S.out / DAY), s.w / 2 - 0.012, s.h / 2 - 0.01, 0.0125, WHITE, 0.6, 1);
+  tx(s, ZOOMS[zoom], -s.w / 2 + 0.012, s.h / 2 - 0.01, 0.017, WHITE, 0.8);
+  tx(s, 'DAY ' + Math.floor(S.out / DAY), s.w / 2 - 0.012, s.h / 2 - 0.01, 0.017, WHITE, 0.6, 1);
   const v = view();
   // orbits
   for (const b of bodies(S)) {
@@ -789,9 +809,9 @@ function drawMap() {
     } else if (b.station) rect(s, q[0], q[1], 0.008, 0.008, col, 1);
     else diamond(s, q[0], q[1], b.par === 'sun' ? 0.005 : 0.0035, col, 0.9, !!done);
     if (v && b.r * v.k > 0.006) ring(s, q[0], q[1], b.r * v.k, WHITE, 0.6, 24);
-    const label = b === S.target || b.station || (zoom === 0 ? b.par === 'sun' || b.kind === 'find' : true);
+    const label = b === S.target || b.station || (zoom === 0 ? b.kind === 'find' : true);
     if (label)
-      tx(s, b.station ? b.station : b.name, q[0] + 0.009, q[1] + 0.005, 0.0105, done ? TEAL : WHITE, b === S.target ? 1 : 0.6);
+      tx(s, b.station ? b.station : b.name, q[0] + 0.009, q[1] + 0.005, 0.014, done ? TEAL : WHITE, b === S.target ? 1 : 0.6);
   }
   // the target, and the way to it
   if (S.target) {
@@ -810,7 +830,7 @@ function drawMap() {
       age = S.out - h.seen.at;
     if (fits(q)) {
       diamond(s, q[0], q[1], 0.006, RED, 0.6 + 0.4 * beat(4));
-      tx(s, 'DRIVE  ' + when(age) + ' AGO', q[0] + 0.01, q[1] - 0.006, 0.0105, RED, 0.9);
+      tx(s, 'DRIVE  ' + when(age) + ' AGO', q[0] + 0.01, q[1] - 0.006, 0.014, RED, 0.9);
     }
     const spread = 7.4e-6 * age * age;
     if (v && spread * v.k > 0.004 && spread * v.k < 0.6) ring(s, q[0], q[1], spread * v.k, RED, 0.5, 40, true);
@@ -833,7 +853,7 @@ function drawMap() {
     S.target ? 'TARGET ' + (S.target.station ?? S.target.name) : 'TOUCH TO CHOOSE',
     -s.w / 2 + 0.012,
     -s.h / 2 + 0.022,
-    0.0115,
+    0.0155,
     S.target ? TEAL : DIM,
     1,
   );
@@ -843,69 +863,82 @@ function drawNav() {
   const s = NAV,
     x0 = -s.w / 2 + 0.012,
     T0 = S.target;
-  badge(s, 'NAV', x0, s.h / 2 - 0.012, 0.0125, WHITE, 0);
+  badge(s, 'NAV', x0, s.h / 2 - 0.012, 0.017, WHITE, 0);
   tx(
     s,
     { go: 'GO THERE', stop: 'STOP', face: 'FACE IT', hold: 'HOLD' }[S.want] ?? '',
     s.w / 2 - 0.012,
     s.h / 2 - 0.012,
-    0.0125,
+    0.017,
     TEAL,
     1,
     1,
   );
   const rows = [];
-  if (S.mode === 'orbit') rows.push(['HELD', S.held.station ?? S.held.name]);
   if (T0) {
     const d = range(S, T0),
       rel = sub(S.v, T0.v),
       c = -((S.p[0] - T0.p[0]) * rel[0] + (S.p[1] - T0.p[1]) * rel[1]) / (d || 1);
     rows.push(
-      ['TGT', T0.station ?? T0.name],
-      ['RNG', far(d)],
-      ['REL', len(rel).toFixed(1) + ' KM/S'],
-      ['ETA', c > 0.2 ? when((d / c) * 1000) : '--'],
+      ['TO', T0.station ?? T0.name],
+      ['DIST', far(d)],
+      ['ETA', S.mode === 'orbit' && S.held === T0 ? 'HERE' : c > 0.2 ? when((d / c) * 1000) : '--'],
     );
-  } else rows.push(['TGT', 'NONE']);
-  rows.push(['NOSE', three(S.nose)], ['DRIVE', S.g.toFixed(2) + ' G'], ['TIME', ['1 MIN', '1 HOUR', '1 DAY'][S.rate] + ' A SEC']);
+  } else rows.push(['TO', 'NONE']);
+  rows.push(['DRIVE', S.g.toFixed(1) + ' G'], ['TIME', ['1 MIN', '1 HOUR', '1 DAY'][S.rate] + '/S']);
   rows.forEach(([k, v], i) => {
-    const y = s.h / 2 - 0.035 - i * 0.02;
-    tx(s, k, x0, y, 0.0115, WHITE, 0.55);
-    tx(s, String(v), x0 + 0.055, y, 0.0125, k === 'TGT' || k === 'HELD' ? TEAL : WHITE, 1);
+    const y = s.h / 2 - 0.045 - i * 0.03;
+    tx(s, k, x0, y, 0.015, WHITE, 0.55);
+    tx(s, String(v), x0 + 0.07, y, 0.018, k === 'TO' ? TEAL : WHITE, 1);
   });
 }
+const said = { k: null, at: 0 };
 function drawWords(cur) {
   const s = WORDS,
-    x0 = -s.w / 2 + 0.012;
-  let y = s.h / 2 - 0.012;
+    x0 = -s.w / 2 + 0.012,
+    line = (t, c, al = 1) => {
+      for (const l of wrapText(t, 21).slice(0, 4)) (tx(s, l.toUpperCase(), x0, y, 0.018, c, al), (y -= 0.025));
+    };
+  let y = s.h / 2 - 0.014;
   if (cur) {
-    const who = snd.who(cur.k);
-    tx(s, who || 'SHIP', x0, y, 0.0115, cur.kind === 'far' ? RED : TEAL, 1);
-    y -= 0.018;
-    for (const l of wrapText(snd.text(cur.k), 30).slice(0, 3)) (tx(s, l.toUpperCase(), x0, y, 0.0125, WHITE, 1), (y -= 0.017));
-    y -= 0.008;
+    // long lines scroll along as they are spoken
+    if (said.k !== cur.k) Object.assign(said, { k: cur.k, at: clock });
+    const ls = wrapText(snd.text(cur.k), 23),
+      from = clamp(Math.floor((clock - said.at) / 1.6) - 3, 0, Math.max(0, ls.length - 5));
+    tx(s, snd.who(cur.k) || 'SHIP', x0, y, 0.015, cur.kind === 'far' ? RED : TEAL, 1);
+    y -= 0.024;
+    for (const l of ls.slice(from, from + 5)) (tx(s, l.toUpperCase(), x0, y, 0.0165, WHITE, 1), (y -= 0.023));
+    return;
   }
   if (S.surveying) {
-    tx(s, 'SURVEY ' + (S.held.station ?? S.held.name), x0, y, 0.0125, TEAL, 1);
-    bar(s, x0, y - 0.022, s.w - 0.024, 0.008, S.sv[S.held.id] ?? 0, TEAL, 16);
+    tx(s, 'SURVEY ' + (S.held.station ?? S.held.name), x0, y, 0.017, TEAL, 1);
+    bar(s, x0, y - 0.03, s.w - 0.024, 0.01, S.sv[S.held.id] ?? 0, TEAL, 16);
     return;
   }
   const n = S.news;
-  if (n && S.time - n.at < 60) {
-    tx(s, n.name, x0, y, 0.0115, TEAL, 1);
-    y -= 0.018;
-    for (const l of wrapText(n.say, 30).slice(0, 5)) (tx(s, l.toUpperCase(), x0, y, 0.0125, WHITE, 0.9), (y -= 0.017));
-  } else if (!cur && S.mode === 'orbit' && S.log[S.held.id]) tx(s, 'LOGGED', x0, y, 0.0125, DIM, 1);
+  if (n && S.time - n.at < 40) {
+    tx(s, n.name, x0, y, 0.015, TEAL, 1);
+    y -= 0.024;
+    return line(n.say, WHITE, 0.9);
+  }
+  // otherwise, the job
+  const j = S.job;
+  if (!j) return;
+  badge(s, 'JOB', x0, y, 0.015, TEAL, 0);
+  y -= 0.03;
+  line(j.crates + ' crates ' + j.what, WHITE);
+  line('to ' + (j.to.station ?? j.to.name), TEAL);
+  line('pays ' + j.fee, WHITE, 0.6);
 }
 // how far away you can be seen, in every direction. The plume out of the back is the long lobe
 function drawSeen() {
   const s = SEEN,
-    cx = 0,
-    cy = -0.012,
-    R0 = 0.078,
+    cx = 0.02,
+    cy = -0.02,
+    R0 = 0.072,
     lg = (m) => (R0 * Math.log10(1 + m / 100)) / Math.log10(1 + 1e6 / 100),
     o = me(S);
-  badge(s, 'SEEN FROM', -s.w / 2 + 0.012, s.h / 2 - 0.012, 0.0125, WHITE, 0);
+  badge(s, 'SEEN FROM', -s.w / 2 + 0.012, s.h / 2 - 0.012, 0.015, WHITE, 0);
   for (const m of [1000, 10000, 100000, 1000000]) ring(s, cx, cy, lg(m), DIM, 0.9, 40, true);
   let prev = null,
     top = 0;
@@ -914,20 +947,18 @@ function drawSeen() {
       r = lg(m),
       q = [cx + Math.sin(b * DEG) * r, cy + Math.cos(b * DEG) * r];
     top = Math.max(top, m);
-    if (prev) ln(s, ...prev, ...q, S.g > 0.05 ? RED : TEAL, 1, 0.002);
+    if (prev) ln(s, ...prev, ...q, S.g > 0.05 ? RED : TEAL, 1, 0.0025);
     prev = q;
   }
-  chevron(s, cx + Math.sin(S.nose * DEG) * 0.012, cy + Math.cos(S.nose * DEG) * 0.012, 0.006, WHITE, 1, false);
+  chevron(s, cx + Math.sin(S.nose * DEG) * 0.012, cy + Math.cos(S.nose * DEG) * 0.012, 0.007, WHITE, 1, false);
   const h = S.h;
   if (h?.seen) {
     const d = sub(h.seen.p, S.p),
       r = Math.min(R0 + 0.004, lg(len(d))),
       b = bear(d);
-    diamond(s, cx + Math.sin(b * DEG) * r, cy + Math.cos(b * DEG) * r, 0.006, RED, 1, true);
+    diamond(s, cx + Math.sin(b * DEG) * r, cy + Math.cos(b * DEG) * r, 0.007, RED, 1, true);
   }
-  tx(s, 'MAX', s.w / 2 - 0.012, s.h / 2 - 0.012, 0.0105, WHITE, 0.6, 1);
-  tx(s, far(top), s.w / 2 - 0.012, s.h / 2 - 0.026, 0.0125, S.g > 0.05 ? RED : WHITE, 1, 1);
-  tx(s, '1M', cx + lg(1e6) * 0.7 + 0.004, cy - lg(1e6) * 0.7, 0.0095, DIM, 1);
+  tx(s, far(top), -s.w / 2 + 0.012, -s.h / 2 + 0.03, 0.016, S.g > 0.05 ? RED : WHITE, 1);
 }
 function drawVital() {
   const s = VITAL,
@@ -938,24 +969,22 @@ function drawVital() {
     ['HEAT', clamp((S.temp + 18) / 40, 0, 1), S.temp < 0],
     ['CELL', S.cell, S.cell < 0.25],
   ].forEach(([k, v, bad], i) => {
-    const y = s.h / 2 - 0.016 - i * 0.02;
-    tx(s, k, x0, y + 0.006, 0.0115, WHITE, 0.6);
-    bar(s, x0 + 0.05, y, 0.13, 0.008, v, bad ? RED : TEAL, 14);
+    const y = s.h / 2 - 0.022 - i * 0.03;
+    tx(s, k, x0, y + 0.009, 0.015, WHITE, 0.6);
+    bar(s, x0 + 0.06, y, 0.18, 0.011, v, bad ? RED : TEAL, 12);
   });
-  tx(s, Math.round(S.temp) + '°C', s.w / 2 - 0.012, s.h / 2 - 0.044, 0.0125, S.temp < 0 ? RED : WHITE, 1, 1);
-  tx(s, 'TUBES ' + S.tubes + '  FLARES ' + S.flares, x0, -s.h / 2 + 0.022, 0.0115, WHITE, 0.8);
+  tx(s, Math.round(S.temp) + '°C  TUBES ' + S.tubes + '  FLARES ' + S.flares, x0, -s.h / 2 + 0.03, 0.015, WHITE, 0.85);
 }
 function drawGauge() {
   const s = GAUGE,
     x0 = -s.w / 2 + 0.012;
-  tx(s, 'DRIVE', x0, s.h / 2 - 0.01, 0.0115, WHITE, 0.6);
-  tx(s, S.g.toFixed(1) + ' G', x0, s.h / 2 - 0.024, 0.03, S.g > 0.05 ? RED : WHITE, 1);
-  tx(s, 'SET ' + (S.thr * R.top).toFixed(1), s.w / 2 - 0.012, s.h / 2 - 0.01, 0.0115, WHITE, 0.6, 1);
-  tx(s, 'GAS', x0, -0.01, 0.0115, WHITE, 0.6);
-  bar(s, x0 + 0.04, -0.016, 0.14, 0.008, S.gas / R.gas, TEAL, 14);
-  tx(s, 'GUNS', x0, -0.032, 0.0115, WHITE, 0.6);
-  bar(s, x0 + 0.04, -0.038, 0.14, 0.008, S.rounds, S.guns ? TEAL : DIM, 14);
-  tx(s, S.guns ? 'SPUN UP' : 'SAFE', s.w / 2 - 0.012, -s.h / 2 + 0.02, 0.0115, S.guns ? TEAL : DIM, 1, 1);
+  tx(s, 'DRIVE', x0, s.h / 2 - 0.012, 0.015, WHITE, 0.6);
+  tx(s, S.g.toFixed(1) + ' G', x0, s.h / 2 - 0.03, 0.04, S.g > 0.05 ? RED : WHITE, 1);
+  tx(s, 'SET ' + (S.thr * R.top).toFixed(1), s.w / 2 - 0.012, s.h / 2 - 0.012, 0.015, WHITE, 0.6, 1);
+  tx(s, 'GAS', x0, -0.012, 0.015, WHITE, 0.6);
+  bar(s, x0 + 0.06, -0.02, 0.18, 0.011, S.gas / R.gas, TEAL, 12);
+  tx(s, 'GUNS', x0, -0.045, 0.015, WHITE, 0.6);
+  bar(s, x0 + 0.06, -0.053, 0.18, 0.011, S.rounds, S.guns ? TEAL : DIM, 12);
 }
 // the log, on the bulkhead behind you
 function drawLog() {
@@ -963,27 +992,78 @@ function drawLog() {
     x0 = -s.w / 2 + 0.016,
     all = bodies(S),
     n = Object.keys(S.log).length;
-  badge(s, 'SURVEY LOG', x0, s.h / 2 - 0.016, 0.016, WHITE, 0);
-  tx(s, n + '/' + all.length, s.w / 2 - 0.016, s.h / 2 - 0.016, 0.022, TEAL, 1, 1);
+  badge(s, 'SHIP LOG', x0, s.h / 2 - 0.016, 0.02, WHITE, 0);
+  tx(s, 'RUNS ' + S.runs + '   PAID ' + S.pay, s.w / 2 - 0.016, s.h / 2 - 0.016, 0.02, TEAL, 1, 1);
+  tx(s, 'SURVEYED ' + n + '/' + all.length, x0, s.h / 2 - 0.056, 0.015, WHITE, 0.6);
   all.forEach((b, i) => {
-    const col = i < 10 ? 0 : 1,
-      y = s.h / 2 - 0.058 - (i % 10) * 0.022,
+    const col = Math.floor(i / 10),
+      y = s.h / 2 - 0.085 - (i % 10) * 0.03,
       x = x0 + col * 0.2,
       done = S.log[b.id];
-    if (done) fill(s, x + 0.005, y - 0.006, 0.009, 0.009, TEAL);
-    else rect(s, x + 0.005, y - 0.006, 0.009, 0.009, WHITE, 0.5);
-    tx(s, b.station ? b.name + ' *' : b.name, x + 0.016, y, 0.0125, WHITE, done ? 1 : 0.5);
+    if (done) fill(s, x + 0.006, y - 0.008, 0.011, 0.011, TEAL);
+    else rect(s, x + 0.006, y - 0.008, 0.011, 0.011, WHITE, 0.5);
+    tx(s, b.name, x + 0.02, y, 0.016, WHITE, done ? 1 : 0.5);
   });
   const finds = list(S).filter((f) => f.kind === 'find');
-  tx(s, 'FINDS', x0 + 0.4, s.h / 2 - 0.05, 0.0115, WHITE, 0.6);
+  tx(s, 'FINDS ' + Object.keys(S.found).length + '/' + finds.length, x0 + 0.41, s.h / 2 - 0.056, 0.015, WHITE, 0.6);
   finds.forEach((f, i) => {
-    const y = s.h / 2 - 0.068 - i * 0.032,
-      x = x0 + 0.4;
-    wrapText(f.known ? f.name : '- - -', 17)
+    const y = s.h / 2 - 0.085 - i * 0.042;
+    wrapText(f.known ? f.name : '- - -', 13)
       .slice(0, 2)
-      .forEach((l, k) => tx(s, l, x, y - k * 0.014, 0.0115, S.log[f.id] ? TEAL : f.known ? WHITE : DIM, 1));
+      .forEach((l, k) => tx(s, l, x0 + 0.41, y - k * 0.019, 0.015, S.log[f.id] ? TEAL : f.known ? WHITE : DIM, 1));
   });
-  tx(s, 'DAYS OUT ' + Math.floor(S.out / DAY) + '    HUNTERS STOPPED ' + S.kills, x0, -s.h / 2 + 0.024, 0.0125, WHITE, 0.7);
+}
+// ---------- the first run, talked through by the ship. The GUIDE switch turns it off
+const GKEY = 'drift-guide',
+  STEPS = [
+    { k: 'tut0', t: 'FLIP CLAMPS: BOTTOM RIGHT OF THE FRONT PANEL', glow: ['clamps'], done: () => S.mode !== 'port' },
+    {
+      k: 'tut1',
+      t: 'PRESS GO THERE, THEN PUSH THE DRIVE LEVER UP',
+      glow: ['go', 'drive'],
+      done: () => S.want === 'go' && S.thr > 0.1,
+    },
+    { k: 'tut2', t: 'ON THE WAY. WAIT', glow: [], done: () => S.mode === 'orbit' && S.held === S.target },
+    {
+      k: 'tut3',
+      t: 'TURN THE DISH DIAL: PUT THE STATION UNDER THE RED MARK, HOLD TILL LOCKED',
+      glow: ['dial'],
+      done: () => S.mode === 'dock' || S.mode === 'port',
+    },
+    {
+      k: 'tut4',
+      t: 'LEVER FORWARD GENTLY. THRUSTERS KEEP THE SQUARE CENTRED. UNDER 2.1 M/S',
+      glow: ['drive', 'push'],
+      done: () => S.runs > 0,
+    },
+    { k: 'tut5', t: 'DELIVERED. NOW TAKE THE NEXT LOAD BACK', glow: [], done: (t) => t > 25 },
+  ];
+let guide = { on: true, i: 0, at: 0, said: -1 };
+try {
+  guide = { ...guide, ...JSON.parse(localStorage.getItem(GKEY)) };
+} catch {}
+if (S.runs > 0 && guide.i === 0) guide.on = false;
+const keepGuide = () => {
+  try {
+    localStorage.setItem(GKEY, JSON.stringify({ on: guide.on, i: guide.i }));
+  } catch {}
+};
+function steer() {
+  const st = STEPS[guide.i];
+  if (!guide.on || !st || !started) return null;
+  if (guide.said !== guide.i) {
+    guide.said = guide.i;
+    guide.at = clock;
+    snd.say(st.k);
+  }
+  if (st.done(clock - guide.at)) {
+    guide.i++;
+    if (guide.i >= STEPS.length) guide.on = false;
+    keepGuide();
+    return null;
+  }
+  for (const n of st.glow) if (ctl[n]) D.halo(ctl[n], TEAL, 0.5 + 0.5 * beat(5), 0.004);
+  return st;
 }
 // ---------- the mug. Somebody always leaves one out
 const things = [];
@@ -1346,6 +1426,7 @@ function frame(now) {
   D.hands(recentre);
   move(dt);
   grips();
+  const st = steer();
   for (const hh of HOLES) {
     const o = S.holes.find((q) => q.i === hh.i),
       c = ctl['hole' + hh.i],
@@ -1375,7 +1456,7 @@ function frame(now) {
   for (const k in S.trip) if (S.trip[k]) D.halo(ctl['b_' + k], RED, beat(9), 0.002);
   const p = power() ? 1 : 0;
   water();
-  drawScope();
+  drawScope(st);
   if (p) {
     drawMap();
     drawNav();

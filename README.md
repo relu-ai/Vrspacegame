@@ -102,13 +102,17 @@ On a flat screen: drag to steer, scroll or `W` and `S` for speed, `Q` and `E` to
 
 [`/drift/`](https://relu-ai.github.io/Vrspacegame/drift/) is a survey ship, the whole solar system at real scale, and one hunter sent to stop you. There is no window and no camera. You learn about the world through the dish and the screens. The cabin is a working module in the style of a space station: racks of lockers and switch panels, cables along the corners, cargo bags, handrails, LED strips that dim with the reactor. All the equipment and labels are made up. Survey every body, find seven things nobody went back for, and stay unseen.
 
+**The job.** You start docked at Ceres Station with a load for Luna Docks, near Earth. Deliver it and you are paid and loaded for the run back, and so on. Luna Docks is already chosen on the map. The ship's voice talks you through the first run, and the next step is written along the bottom of the big screen. The GUIDE switch, bottom right of the right-hand panel, turns that off or starts it again. Surveying the planets and finding things is still there for anyone who wants it.
+
+**Docking.** Arrive and the ship holds off the station. Lock the dish on the station's beacon and the berth approach starts: drive lever for forward, THRUSTERS to keep the square centred, under 2.1 m/s and inside 1.8 m.
+
 **Moving about.** You float. Grip (the side button) near a wall, a console, a rung or the couch takes hold. Move your hand and you move. Let go and you drift at the speed you pushed, slowing a little, and you bounce off the walls. The thumbstick turns you 30 degrees. A or X puts you back in the couch, facing the scope. The survey log is on the bulkhead behind you. On a flat screen: click to use things, drag to look, WASD and Q E to float, R for the couch.
 
 **The scope** is the big screen. The top band is 40 degrees of sky around the DISH dial, with newest at the top. The strip underneath is all 360 degrees, with a box showing where the dish is. Touch the strip to throw the dish round. Everything has a strength, and so does the noise. Your own lit drive raises the noise everywhere, and the sun drowns 14 degrees around it. Stations, known finds and the body you are holding at have names on the scope. The hunter never does. Hold the dish within 5 degrees of something louder than the noise and the lock fills: about 3 seconds for a strong contact, longer for a weak one, never for noise. Once LOCKED, the dish follows it by itself until it is under the noise for 3 seconds.
 
 **Getting around.** Touch the map to choose a target. ZOOM switches between SYSTEM (distance from the sun squashed, direction kept), LOCAL (1.8 billion km across) and NEAR (60 million km across). GO THERE flies the ship there at the g on the lever: it accelerates, turns over and brakes, and goes round planets in the way. STOP kills your speed. FACE IT points at the nearest torpedo, then what the dish is on, then where you last saw the hunter. COURSE points the nose by hand. TIME sets a minute, an hour or a day for each second.
 
-**Surveying.** Arrive close and slow and you hold station. Lock the dish on the body and hold it for 6 seconds. Some surveys point you to a find. Loud finds can also be heard if you pass near enough with the dish. At a station you dock by hand: drive lever forward, THRUSTERS to line up, under 2.1 m/s and inside 1.8 m. Docking repairs, rearms and saves.
+**Surveying.** Arrive close and slow and you hold station. Lock the dish on the body and hold it for 6 seconds. Some surveys point you to a find. Loud finds can also be heard if you pass near enough with the dish. Docking at a station repairs, rearms and saves.
 
 **Being seen.** SEEN FROM is the distance at which you can be spotted, in every direction. A running reactor is seen at 2.5 million km (0.3 million with it off). A lit drive is seen at 200 million km at 1 g, rising with the square root of g, half as far from the front, and only 5% as far straight ahead of the nose. Flashes (reactor start, radar, launching) and firing the guns make you brighter for a while. With the reactor off, the cabin cools and at -18 °C you go to sleep. Planets and moons at least 1,000 km across block sight, hearing, radar and torpedoes. Anyone within 3 degrees of the sun, and nearer than it, cannot be seen.
 
@@ -122,7 +126,7 @@ On a flat screen: drag to steer, scroll or `W` and `S` for speed, `Q` and `E` to
 - GO THERE flies the trip for you, and the drive cuts itself when a job is done. Time slows by itself for arrivals, torpedoes, the railgun, holes, likely crashes, and while the nose swings during GO THERE.
 - Arriving at a station with a torpedo still chasing you brings it to within 34 seconds.
 - In port, time runs at 10 minutes a second.
-- The hunter starts near Jupiter. Your body is not pushed by the drive: floating about while it burns would make you sick.
+- Nobody hunts you until your first delivery. The hunter then comes from near Jupiter two days later, knowing nothing. Your body is not pushed by the drive: floating about while it burns would make you sick.
 - The numbers, SEEN FROM and the map's red ring are exact. The ring is how far the hunter could have flown at 1.5 g since you last had it. The map shows the hunter only where you last had it.
 
 `src/drift/world.js` has the rules, with no drawing in it. `node tools/sim/drift.mjs 6 20` lets test explorers loose in it. Every screen is drawn into one 2048 x 1024 picture, then shown a dot at a time through an LCD shader with red, green and blue stripes.

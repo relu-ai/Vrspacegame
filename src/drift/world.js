@@ -212,6 +212,8 @@ function begin(S, saved) {
     log: saved?.log ?? {},
     found: saved?.found ?? {},
     kills: saved?.kills ?? 0,
+    runs: saved?.runs ?? 0, // deliveries made
+    pay: saved?.pay ?? 0,
     out: saved?.out ?? 0,
     mode: 'port',
     at: S.time,
@@ -265,7 +267,17 @@ function begin(S, saved) {
   for (const f of list(S)) f.known = f.kind === 'find' ? (S.found[f.id] ? 1 : 0) : 1;
   place(S);
   S.p = [...home.p];
-  S.h = hunter(S, S.B.jupiter.p, 0);
+  // the job: carry cargo to the other end of the run. The way there is already on the map
+  S.job = job(S, home);
+  S.target = S.job.to;
+  // nobody comes for you until you have made your first delivery
+  S.h = null;
+  S.hAt = S.runs ? S.out + 2 * DAY : Infinity;
+}
+const CARGO = ['COOLANT', 'REACTOR SPARES', 'MEDICAL STORES', 'WATER FILTERS', 'SEED STOCK', 'MAIL'];
+function job(S, from) {
+  const to = from.id === 'moon' ? S.B.ceres : S.B.moon;
+  return { from, to, what: CARGO[S.runs % CARGO.length], crates: 8 + ((S.runs * 5) % 9), fee: 1200 + S.runs * 300 };
 }
 function hunter(S, near, kills) {
   const a = S.rnd() * 6.28;
@@ -340,6 +352,7 @@ function act(S, name, v) {
     if (S.trip.gyro || docked || S.mode === 'dock') return say('no');
     if (name === 'go' && !S.target) return say('no');
     S.want = name;
+    S.phase = 'out';
     say('turn');
   } else if (name === 'course') {
     S.want = 'hold';
@@ -347,6 +360,7 @@ function act(S, name, v) {
   } else if (name === 'target') {
     if (v?.kind === 'find' && !v.known) return;
     S.target = v;
+    S.phase = 'out';
     say('mark');
   } else if (name === 'time') {
     S.rate = (S.rate + 1) % R.rates.length;
@@ -440,8 +454,8 @@ function think(S, T, dt) {
   let h = S.h;
   if (!h) {
     if (S.out > S.hAt) {
-      S.h = hunter(S, S.B.earth.p, S.kills);
-      S.h.fix = { p: [...S.p], v: [...S.v], at: S.out, err: 30000 }; // whoever sent it has a rough idea where you were
+      S.h = hunter(S, S.kills ? S.B.earth.p : S.B.jupiter.p, S.kills);
+      if (S.kills) S.h.fix = { p: [...S.p], v: [...S.v], at: S.out, err: 30000 }; // whoever sent it has a rough idea where you were
     }
     return;
   }
@@ -658,16 +672,27 @@ function tick(S, dt) {
     S.need = len(dv);
     // lean towards whatever the trip is doing, speeding up or slowing down, so small corrections do not swing the ship round
     const sp0 = ((S.v[0] - T0.v[0]) * d[0]) / L + ((S.v[1] - T0.v[1]) * d[1]) / L,
-      lean = sp0 < sp ? [d[0] / L, d[1] / L] : [-d[0] / L, -d[1] / L];
-    aim = S.need > 0.05 ? bear(add(dv, lean, 4 + 0.04 * S.rel)) : S.nose;
-    S.braking = sp0 >= sp;
+      // one turn-over per trip: speed up until you are on the stopping curve, then turn round and stay turned round
+      lean = S.phase === 'brake' ? [-d[0] / L, -d[1] / L] : [d[0] / L, d[1] / L];
+    if (S.phase !== 'brake' && gap > 0 && sp0 >= sp) S.phase = 'brake';
+    else if (S.phase === 'brake' && sp0 < -1) S.phase = 'out';
+    if (S.phase === 'brake') {
+      // nose back down the line, leaning only enough to take out sideways drift
+      const u = [d[0] / L, d[1] / L],
+        along = dv[0] * u[0] + dv[1] * u[1],
+        side = [dv[0] - u[0] * along, dv[1] - u[1] * along];
+      aim = bear(add(side, u, -Math.max(5, Math.abs(sp0) * 0.3)));
+    } else aim = S.need > 0.05 ? bear(add(dv, lean, 4 + 0.04 * S.rel)) : S.nose;
+    // behind the stopping curve: coast, nose still back, until it is time to burn again
+    S.coast = S.phase === 'brake' && sp0 < sp * 0.97 && Math.hypot(...sub(dv, [0, 0])) < sp0;
+    S.braking = S.phase === 'brake';
   }
   if (S.want !== 'hold') S.head = S.nose;
   const d0 = turnTo(S.nose, aim);
   S.spin += (clamp(d0 * 0.9, -36, 36) - S.spin) * (1 - Math.exp(-dt / 0.5));
   if (!S.trip.gyro && (fly || S.mode === 'orbit')) S.nose = wrap(S.nose + S.spin * dt);
   const lit = (fly || S.mode === 'orbit') && S.reactor && works(S, 'drive') && S.thr > 0.02,
-    g = lit ? S.thr * R.top : 0;
+    g = lit && !(S.want === 'go' && S.coast && fly) ? S.thr * R.top : 0;
   S.g += (g - S.g) * (1 - Math.exp(-dt / 0.45));
   if (S.g < 0.02) S.g = 0;
   if (S.mode === 'orbit') {
@@ -756,6 +781,8 @@ function tick(S, dt) {
   }
   if (S.hull <= 0) return end(S, 'The hull gave way.');
   listen(S, dt);
+  if (S.mode === 'orbit' && S.held?.station && S.held === S.target && S.lock?.on && S.lock.c === S.held && works(S, 'dish'))
+    approach(S);
   if (S.mode === 'dock') dock(S, dt);
 }
 // close enough and slow enough to something: you stay with it
@@ -767,7 +794,14 @@ function arrive(S) {
   S.g = S.thr = 0;
   S.want = 'hold';
   S.held = T;
-  if (T.station) {
+  S.mode = 'orbit';
+  S.off = len(d) > 0.1 ? d : [T.r + 2, 0];
+  S.ev.push('arrive', T.station ? 'v:beacon' : 'v:orbit');
+}
+// a station's berth beacon, once the dish is locked on it
+function approach(S) {
+  const T = S.held;
+  {
     S.mode = 'dock';
     S.at = S.time;
     S.berth = { o: T, p: [(22 + S.rnd() * 14) * (S.rnd() < 0.5 ? -1 : 1), -16 + S.rnd() * 34, 430], v: [0, 0, 5] };
@@ -775,12 +809,8 @@ function arrive(S) {
     for (const t of S.torps) t.eta = Math.min(t.eta, 34);
     S.slug = null;
     S.sol = 0;
-    S.ev.push('arrive', 'v:near');
-    return;
+    S.ev.push('lock', 'v:near');
   }
-  S.mode = 'orbit';
-  S.off = len(d) > 0.1 ? d : [T.r + 2, 0];
-  S.ev.push('arrive', 'v:orbit');
 }
 // hold the dish on what you are sitting with, and you learn it
 function survey(S, dt) {
@@ -830,6 +860,21 @@ function dock(S, dt) {
       reactor: true,
     });
     S.tubes = Math.max(S.tubes, R.tubes);
+    // the cargo, if this is where it was going
+    if (S.job?.to === p) {
+      S.runs++;
+      S.pay += S.job.fee;
+      S.news = {
+        name: 'DELIVERED',
+        say: S.job.crates + ' crates of ' + S.job.what.toLowerCase() + '. Paid ' + S.job.fee + '. Loaded for the run back.',
+        at: S.time,
+      };
+      if (S.runs === 1) S.hAt = S.out + 2 * DAY;
+      S.job = job(S, p);
+      S.target = S.job.to;
+      S.ev.push('v:paid');
+      if (S.runs === 1) S.ev.push('v:word');
+    }
     S.ev.push(S.hull < 0.6 ? 'v:d4' : 'v:d3', 'save');
   } else {
     q.p[2] = 0.5;
@@ -939,6 +984,8 @@ const save = (S) => ({
   log: S.log,
   found: S.found,
   kills: S.kills,
+  runs: S.runs,
+  pay: S.pay,
   tubes: S.tubes,
   out: S.out,
   at: (S.port ?? S.B.ceres).id,
