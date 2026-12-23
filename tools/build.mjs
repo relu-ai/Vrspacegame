@@ -2,6 +2,7 @@
 //   index.html               the game you hold in your hands
 //   tin-can/index.html       no window: the same world, worked from inside by switches and screens
 //   dark-run/index.html      one smuggler, one cold ship, nine hundred thousand kilometres
+//   drift/index.html         a survey ship, the whole solar system, and one hunter
 //   tune/index.html          the page for changing the rules
 //   first-person/index.html  the same game from the pilot's seat
 import { build } from 'esbuild';
@@ -16,6 +17,7 @@ for (const [out, first, from = 'src/main.js', html = 'src/page.html'] of [
   ['tune/index.html', false, 'src/tuner.js', 'src/tune.html'],
   ['tin-can/index.html', false, 'src/can/can.js', 'src/can.html'],
   ['dark-run/index.html', false, 'src/run/run.js', 'src/run.html'],
+  ['drift/index.html', false, 'src/drift/drift.js', 'src/drift.html'],
 ]) {
   const result = await build({
     entryPoints: [from],

@@ -81,7 +81,7 @@ def headset(path='index.html'):
         h.hand('left', -0.3, -0.35, -0.35)
         page.click('#vr')
         page.wait_for_timeout(2500)
-        if 'tin-can' in path or 'dark-run' in path:
+        if 'tin-can' in path or 'dark-run' in path or 'drift' in path:
             yield h
             assert not h.errors, h.errors
             browser.close()
